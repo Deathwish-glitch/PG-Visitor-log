@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PG Visitor Register — Portal & Admin Dashboard</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="page-shell" id="pageShell">
+    <header class="portal-header">
+      <div class="brand-row">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z" />
+          </svg>
+        </div>
+        <div>
+          <p class="eyebrow">VISITOR MANAGEMENT</p>
+          <h1 id="pgTitle" class="brand-title">Shri Ganesh Boys PG</h1>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span id="noLoginBadge" class="badge-no-login">No Login Required</span>
+        <span id="adminPortalBadge" class="badge-admin" hidden>Admin Monitor</span>
+        <nav id="viewSwitcher" class="view-switcher" aria-label="Portal views" hidden>
+          <button type="button" id="tabCheckIn" class="view-tab is-active" aria-selected="true">Visitor Check-In</button>
+          <button type="button" id="tabAdmin" class="view-tab" aria-selected="false">Admin Dashboard</button>
+        </nav>
+      </div>
+    </header>
+
+    <!-- VISITOR CHECK-IN VIEW (Default when scanning QR, no login required) -->
+    <section id="checkInView">
+      <section id="formCard" class="card" aria-labelledby="formHeading">
+        <h2 id="formHeading" class="section-title">Visitor Entry</h2>
+        <p class="section-subtitle">Please register your visit before entering. Your check-in timestamp is recorded automatically in IST.</p>
+
+        <form id="visitorForm" novalidate>
+          <!-- Honeypot anti-bot field (hidden from genuine visitors) -->
+          <div class="hp-field" aria-hidden="true">
+            <label for="website">Leave blank</label>
+            <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" />
+          </div>
+
+          <div class="field-group">
+            <label for="visitorName">Visitor Name <span class="required">*</span></label>
+            <input type="text" id="visitorName" name="visitorName" required minlength="2" maxlength="80" placeholder="Enter full name" autocomplete="name" />
+            <p class="field-error" id="err-visitorName"></p>
+          </div>
+
+          <div class="field-group">
+            <label for="purpose">Purpose of Visit <span class="required">*</span></label>
+            <select id="purpose" name="purpose" required>
+              <option value="">Select purpose</option>
+              <option value="Visiting a resident">Visiting a resident</option>
+              <option value="Family / Relative">Family / Relative</option>
+              <option value="Friend">Friend</option>
+              <option value="Food delivery">Food delivery</option>
+              <option value="Parcel / Courier">Parcel / Courier</option>
+              <option value="Maintenance / Repair">Maintenance / Repair</option>
+              <option value="Service / Business">Service / Business</option>
+              <option value="Other">Other</option>
+            </select>
+            <p class="field-error" id="err-purpose"></p>
+          </div>
+
+          <div class="field-group">
+            <label for="residentRoom">Resident Name / Room Number <span class="required">*</span></label>
+            <input type="text" id="residentRoom" name="residentRoom" required maxlength="80" placeholder="e.g. Arjun / B-204" />
+            <p class="field-error" id="err-residentRoom"></p>
+          </div>
+
+          <div class="field-group">
+            <label for="mobileNumber">Mobile Number <span class="optional">(Optional)</span></label>
+            <div class="phone-input-wrap">
+              <span class="phone-prefix">+91</span>
+              <input type="tel" id="mobileNumber" name="mobileNumber" inputmode="numeric" maxlength="14" placeholder="10-digit Indian mobile" autocomplete="tel-national" />
+            </div>
+            <p class="field-error" id="err-mobileNumber"></p>
+          </div>
+
+          <div class="field-group">
+            <label for="visitorCountInput">Number of Visitors <span class="required">*</span></label>
+            <div class="stepper-box">
+              <span class="stepper-caption">1 to 20 visitors</span>
+              <div class="stepper-controls">
+                <button type="button" id="decrementBtn" class="stepper-btn" aria-label="Decrease number of visitors">−</button>
+                <span id="visitorCountValue" class="stepper-value" aria-live="polite">1</span>
+                <input type="hidden" id="visitorCountInput" name="visitorCount" value="1" />
+                <button type="button" id="incrementBtn" class="stepper-btn" aria-label="Increase number of visitors">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="vehicleNumber">Vehicle Number <span class="optional">(Optional)</span></label>
+            <input type="text" id="vehicleNumber" name="vehicleNumber" maxlength="20" placeholder="e.g. MH12AB1234" />
+            <p class="field-error" id="err-vehicleNumber"></p>
+          </div>
+
+          <div class="field-group">
+            <label for="remarks" id="remarksLabel">Additional Remarks <span class="optional">(Optional)</span></label>
+            <textarea id="remarks" name="remarks" rows="3" maxlength="300" placeholder="Any additional information (max 300 chars)"></textarea>
+            <div class="remarks-meta">
+              <p class="field-error" id="err-remarks"></p>
+              <span id="remarksCounter" class="char-counter">0/300</span>
+            </div>
+          </div>
+
+          <label class="consent-box">
+            <input type="checkbox" id="privacyAcknowledged" name="privacyAcknowledged" />
+            <span>I confirm that these details are accurate and understand they will be used for PG security and visitor management.</span>
+          </label>
+          <p class="field-error" id="err-privacy"></p>
+
+          <div id="submitAlert" class="alert-error" hidden></div>
+
+          <button type="submit" id="submitBtn" class="btn-primary">
+            <span id="submitBtnText">Submit Visitor Entry</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        </form>
+      </section>
+
+      <section id="successCard" class="card success-card" hidden aria-live="polite">
+        <div class="success-icon" aria-hidden="true">✓</div>
+        <h2 class="section-title">Registration Recorded</h2>
+        <p class="section-subtitle">Thank you. Your check-in has been logged for PG security review.</p>
+        <div class="reference-box">
+          <span class="reference-label">Entry Reference</span>
+          <strong id="entryRefCode" class="reference-code">PGV-00000000</strong>
+          <span id="entryTimestamp" class="reference-time"></span>
+        </div>
+        <div class="success-actions">
+          <button type="button" id="registerAnotherBtn" class="btn-primary">Register Another Visitor</button>
+          <button type="button" id="viewInDashboardBtn" class="btn-secondary" hidden>Open Admin Dashboard</button>
+        </div>
+      </section>
+    </section>
+
+    <!-- ADMIN VERIFICATION GATE (Blocks unauthorized ?view=admin / #admin access) -->
+    <section id="adminAuthCard" class="card auth-card" hidden aria-labelledby="adminAuthHeading">
+      <h2 id="adminAuthHeading" class="section-title">Admin Verification Required</h2>
+      <p id="adminAuthSubtitle" class="section-subtitle">Enter your owner access token to unlock the PG Visitor Dashboard.</p>
+
+      <form id="adminAuthForm" novalidate>
+        <div class="field-group">
+          <label for="adminTokenInput" id="adminTokenLabel">Admin Access Token</label>
+          <input type="password" id="adminTokenInput" name="adminToken" required minlength="6" maxlength="128" placeholder="Enter owner access token or passphrase" autocomplete="current-password" />
+          <p class="field-error" id="err-adminToken"></p>
+        </div>
+
+        <div id="adminAuthAlert" class="alert-error" hidden></div>
+
+        <div class="admin-auth-actions">
+          <button type="submit" id="adminUnlockBtn" class="btn-primary">Verify &amp; Open Admin Dashboard</button>
+          <button type="button" id="backToVisitorBtn" class="btn-secondary">Back to Visitor Check-In</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ADMIN DASHBOARD VIEW (Daily Visitor Logs + Date-Range Filter + Summary Counters) -->
+    <section id="adminView" hidden aria-labelledby="adminHeading">
+      <div class="admin-top-bar card">
+        <div>
+          <h2 id="adminHeading" class="section-title">Admin Dashboard</h2>
+          <p class="section-subtitle admin-subtitle">Daily visitor check-in &amp; check-out register with date-range filtering.</p>
+        </div>
+        <div class="admin-toolbar-actions">
+          <button type="button" id="refreshLogsBtn" class="btn-secondary">Refresh</button>
+          <button type="button" id="exportCsvBtn" class="btn-secondary">Export CSV</button>
+          <button type="button" id="adminLogoutBtn" class="btn-secondary">Lock Admin</button>
+        </div>
+      </div>
+
+      <!-- Summary Counters -->
+      <div class="summary-grid" aria-label="Daily Visitor Summary Counters">
+        <div class="summary-card">
+          <span class="summary-label">Total Arrivals</span>
+          <strong id="totalArrivalsValue" class="summary-value">0</strong>
+          <span id="totalArrivalsSub" class="summary-sub">0 guests in range</span>
+        </div>
+        <div class="summary-card is-accent">
+          <span class="summary-label">Active Guests (On Premises)</span>
+          <strong id="activeGuestsValue" class="summary-value">0</strong>
+          <span id="activeGuestsSub" class="summary-sub">0 active check-ins</span>
+        </div>
+        <div class="summary-card">
+          <span class="summary-label">Checked Out</span>
+          <strong id="checkedOutValue" class="summary-value">0</strong>
+          <span id="checkedOutSub" class="summary-sub">Completed visits</span>
+        </div>
+      </div>
+
+      <!-- Date-Range & Status Filter Card -->
+      <section class="card filter-card" aria-label="Visitor Log Filters">
+        <div class="filter-presets" role="group" aria-label="Date range presets">
+          <button type="button" class="preset-btn is-active" data-preset="today">Today</button>
+          <button type="button" class="preset-btn" data-preset="7d">Last 7 Days</button>
+          <button type="button" class="preset-btn" data-preset="month">This Month</button>
+          <button type="button" class="preset-btn" data-preset="all">All Dates</button>
+        </div>
+
+        <div class="filter-inputs-grid">
+          <div class="filter-field">
+            <label for="filterFromDate">From Date</label>
+            <input type="date" id="filterFromDate" />
+          </div>
+          <div class="filter-field">
+            <label for="filterToDate">To Date</label>
+            <input type="date" id="filterToDate" />
+          </div>
+          <div class="filter-field">
+            <label for="filterStatus">Status</label>
+            <select id="filterStatus">
+              <option value="ALL">All Statuses</option>
+              <option value="CHECKED_IN">Active (On Premises)</option>
+              <option value="CHECKED_OUT">Checked Out</option>
+            </select>
+          </div>
+          <div class="filter-field">
+            <label for="filterSearch">Search</label>
+            <input type="text" id="filterSearch" placeholder="Name, room, ID, or vehicle..." />
+          </div>
+        </div>
+      </section>
+
+      <!-- Daily Visitor Logs Table -->
+      <section class="card table-card" aria-label="Daily Visitor Logs">
+        <div class="table-header-row">
+          <h3 class="table-title">Daily Visitor Logs</h3>
+          <span id="logsCountLabel" class="logs-count-pill">0 entries</span>
+        </div>
+
+        <div id="adminEmptyState" class="empty-state" hidden>
+          <p class="empty-title">No visitor logs match this date range.</p>
+          <p class="empty-subtitle">New entries submitted via the QR Visitor Check-In form appear here immediately.</p>
+        </div>
+
+        <div id="logsTableWrap" class="table-scroll">
+          <table class="logs-table" id="visitorLogsTable">
+            <thead>
+              <tr>
+                <th>Entry ID</th>
+                <th>Visitor Name</th>
+                <th>Purpose</th>
+                <th>Resident / Room</th>
+                <th>Guests</th>
+                <th>Check-In (IST)</th>
+                <th>Check-Out (IST)</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="visitorLogsBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <footer class="portal-footer">
+      <p>PG Visitor Register • White-Theme Web Portal &amp; Admin Monitor</p>
+    </footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">PG Visitor</string>
+    <string name="brand_title">PG Visitor Register</string>
+    <string name="brand_tagline">Smart • Simple • Secure</string>
+    <string name="login_as_admin">Login as Admin</string>
+    <string name="continue_as_visitor">Continue as Visitor</string>
+    <string name="onboarding_title">Welcome to PG Visitor Register</string>
+    <string name="onboarding_subtitle">Scan the QR code at the entrance to register your visit in seconds.</string>
+    <string name="visitor_reg_title">Visitor Registration</string>
+    <string name="visitor_reg_subtitle">Welcome! Please enter your details to register your visit.</string>
+    <string name="privacy_consent_text">I confirm that these details are accurate and understand they will be used for PG visitor management.</string>
+    <string name="submit_registration">Submit Registration</string>
+    <string name="reg_success_title">Registration Successful</string>
+    <string name="reg_success_message">Your visitor entry has been recorded. Thank you.</string>
+    <string name="dashboard_title">Dashboard</string>
+    <string name="dashboard_subtitle">Overview of visitor activity</string>
+    <string name="qr_title">Your PG QR Code</string>
+    <string name="qr_subtitle">Scan this QR code to register your visit</string>
+    <string name="qr_notice">Keep this QR code at the main entrance for easy access.</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_subtitle">Manage your PG visitor register</string>
+</resources>

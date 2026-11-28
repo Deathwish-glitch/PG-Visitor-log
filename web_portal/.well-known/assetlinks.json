@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.aistudio.pgvisitor.krmxvp",
+      "sha256_cert_fingerprints": [
+        "43:44:98:88:E4:6B:C7:65:5D:8E:4A:00:D3:EC:D4:4E:9C:2E:34:71:78:A1:8B:0D:AF:28:DB:85:2F:39:EF:B9"
+      ]
+    }
+  }
+]

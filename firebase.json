@@ -1,0 +1,31 @@
+{
+  "firestore": [
+    {
+      "database": "ai-studio-android-pgvisito-473c220a-3b80-43e7-a244-533d946a0f69",
+      "rules": "firestore.rules"
+    }
+  ],
+  "hosting": {
+    "public": "web_portal",
+    "ignore": [
+      "Code.gs",
+      "**/.*",
+      "!.well-known/**"
+    ],
+    "rewrites": [
+      {
+        "source": "/register",
+        "destination": "/index.html"
+      }
+    ]
+  },
+  "emulators": {
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8085
+    },
+    "ui": {
+      "enabled": false
+    }
+  }
+}

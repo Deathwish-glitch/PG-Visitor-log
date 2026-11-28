@@ -1,0 +1,197 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidPgSettings(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.pgName is string &&
+             data.pgName.size() >= 2 &&
+             data.pgName.size() <= 100 &&
+             (!('ownerEmails' in data) || (data.ownerEmails is string && data.ownerEmails.size() <= 300)) &&
+             data.dailySummaryTime is string &&
+             data.dailySummaryTime.size() >= 1 &&
+             data.dailySummaryTime.size() <= 20 &&
+             data.timeZone is string &&
+             data.timeZone.size() >= 1 &&
+             data.timeZone.size() <= 50 &&
+             data.dailyEmailEnabled is bool &&
+             data.sendSummaryWhenNoVisitors is bool &&
+             (!('webAppUrl' in data) || (data.webAppUrl is string && data.webAppUrl.size() <= 500));
+    }
+
+    function isValidPurpose(purpose) {
+      return purpose in [
+        'Visiting a resident',
+        'Family / Relative',
+        'Friend',
+        'Food delivery',
+        'Parcel / Courier',
+        'Maintenance / Repair',
+        'Service / Business',
+        'Other'
+      ];
+    }
+
+    function isValidChannel(channel) {
+      return channel in ['QR', 'KIOSK', 'WEB'];
+    }
+
+    function isValidVisitStatus(status) {
+      return status in ['CHECKED_IN', 'CHECKED_OUT'];
+    }
+
+    function isValidVisitorEntry(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.entryId is string &&
+             data.entryId.size() >= 4 &&
+             data.entryId.size() <= 64 &&
+             data.visitorName is string &&
+             data.visitorName.size() >= 2 &&
+             data.visitorName.size() <= 80 &&
+             data.purpose is string &&
+             isValidPurpose(data.purpose) &&
+             data.residentRoom is string &&
+             data.residentRoom.size() >= 1 &&
+             data.residentRoom.size() <= 100 &&
+             (!('mobileNumber' in data) || (
+               data.mobileNumber is string &&
+               data.mobileNumber.size() >= 10 &&
+               data.mobileNumber.size() <= 15 &&
+               data.mobileNumber.matches('^(\\+91)?[6-9][0-9]{9}$')
+             )) &&
+             data.visitorCount is int &&
+             data.visitorCount >= 1 &&
+             data.visitorCount <= 20 &&
+             (!('vehicleNumber' in data) || (
+               data.vehicleNumber is string &&
+               data.vehicleNumber.size() >= 4 &&
+               data.vehicleNumber.size() <= 20
+             )) &&
+             (!('remarks' in data) || (
+               data.remarks is string &&
+               data.remarks.size() <= 300
+             )) &&
+             data.submissionChannel is string &&
+             isValidChannel(data.submissionChannel) &&
+             data.privacyAcknowledged is bool &&
+             data.privacyAcknowledged == true &&
+             data.visitStatus is string &&
+             isValidVisitStatus(data.visitStatus) &&
+             (!('checkedOutAt' in data) || (
+               data.checkedOutAt is timestamp &&
+               data.checkedOutAt <= request.time
+             )) &&
+             data.requestId is string &&
+             data.requestId.size() >= 8 &&
+             data.requestId.size() <= 64 &&
+             data.requestId.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    match /users/{userId}/settings/{configId} {
+      allow get: if isOwner(userId) && isValidId(configId) && configId == 'config';
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(configId) &&
+                       configId == 'config' &&
+                       incoming().keys().hasAll([
+                         'userId', 'pgName', 'dailySummaryTime', 'timeZone',
+                         'dailyEmailEnabled', 'sendSummaryWhenNoVisitors',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'pgName', 'ownerEmails', 'dailySummaryTime', 'timeZone',
+                         'dailyEmailEnabled', 'sendSummaryWhenNoVisitors', 'webAppUrl',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidPgSettings(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(configId) &&
+                       configId == 'config' &&
+                       isValidPgSettings(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'pgName', 'ownerEmails', 'dailySummaryTime', 'timeZone',
+                         'dailyEmailEnabled', 'sendSummaryWhenNoVisitors', 'webAppUrl',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(configId) && configId == 'config';
+    }
+
+    match /users/{userId}/visitors/{entryDocId} {
+      allow get: if isOwner(userId) && isValidId(entryDocId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(entryDocId) &&
+                       incoming().requestId == entryDocId &&
+                       incoming().visitStatus == 'CHECKED_IN' &&
+                       !('checkedOutAt' in incoming()) &&
+                       incoming().keys().hasAll([
+                         'userId', 'entryId', 'visitorName', 'purpose',
+                         'residentRoom', 'visitorCount', 'submissionChannel',
+                         'privacyAcknowledged', 'visitStatus', 'requestId', 'submittedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'entryId', 'visitorName', 'purpose',
+                         'residentRoom', 'mobileNumber', 'visitorCount',
+                         'vehicleNumber', 'remarks', 'submissionChannel',
+                         'privacyAcknowledged', 'visitStatus', 'requestId', 'submittedAt'
+                       ]) &&
+                       incoming().submittedAt is timestamp &&
+                       incoming().submittedAt <= request.time &&
+                       isValidVisitorEntry(incoming());
+
+      // Terminal-state-locked check-out transition only
+      allow update: if isOwner(userId) &&
+                       isValidId(entryDocId) &&
+                       isValidVisitorEntry(incoming()) &&
+                       existing().visitStatus == 'CHECKED_IN' &&
+                       incoming().visitStatus == 'CHECKED_OUT' &&
+                       incoming().checkedOutAt is timestamp &&
+                       incoming().checkedOutAt <= request.time &&
+                       incoming().userId == existing().userId &&
+                       incoming().entryId == existing().entryId &&
+                       incoming().requestId == existing().requestId &&
+                       incoming().submittedAt == existing().submittedAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['visitStatus', 'checkedOutAt']);
+
+      allow delete: if isOwner(userId) && isValidId(entryDocId);
+    }
+  }
+}

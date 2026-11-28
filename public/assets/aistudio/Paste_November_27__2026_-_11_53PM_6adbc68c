@@ -1,0 +1,965 @@
+# **PG Visitor Register — Final Product Specification**
+
+Version 1.0
+
+MVP
+
+India · Asia/Kolkata
+
+The first version will be a mobile-first digital visitor register with a permanent QR code, Google Sheets storage and a daily email summary for the owner.
+
+## **1. Final product decisions**
+
+| Item               | Final decision                              |
+| ------------------ | ------------------------------------------- |
+| Product            | PG Visitor Register                         |
+| Visitor access     | Public QR-based registration                |
+| Interface          | Minimal, responsive mobile webpage          |
+| Database           | Google Sheets                               |
+| Backend            | Google Apps Script                          |
+| Visitor entry      | One-time registration form                  |
+| Timestamp          | Server-generated submission timestamp       |
+| Time zone          | Asia/Kolkata (IST)                          |
+| Owner notification | One daily email summary                     |
+| Checkout           | Deferred to Version 2                       |
+| User accounts      | Not required for visitors                   |
+| Owner access       | Private Google account / spreadsheet access |
+
+**Important scope distinction:** Version 1 records that a visitor submitted an entry. It does not claim to know whether the visitor is still inside the PG, because check-out has not yet been implemented.
+
+The QR code will be permanent. You will not need to print a new one every day.
+
+## **2. Visitor registration experience**
+
+PROPOSED VISITOR PORTAL
+
+# **Visitor Registration**
+
+Welcome! Please enter your details to register your visit.
+
+**Full name**
+
+Enter visitor's full name
+
+**Purpose of visit**
+
+Select purpose of visit
+
+**Resident name / Room number**
+
+Who are you visiting?
+
+**Mobile number**
+
+Optional
+
+**Number of visitors**
+
+1
+
+**Vehicle number**
+
+Optional · e.g. MH12AB1234
+
+**Additional remarks**
+
+Optional
+
+**Submit Registration**
+
+Design mock-up, not a functioning form.
+
+### **Form validation rules**
+
+| Field              | Requirement                                                  |
+| ------------------ | ------------------------------------------------------------ |
+| Visitor name       | Required, 2–80 characters                                    |
+| Purpose            | Required                                                     |
+| Resident / room    | Required                                                     |
+| Mobile             | Optional, validated as an Indian mobile number when supplied |
+| Number of visitors | Required, integer from 1–20                                  |
+| Vehicle number     | Optional, reasonable Indian registration format              |
+| Additional remarks | Optional, maximum 300 characters                             |
+
+**Purpose dropdown suggestions:**
+
+- Visiting a resident
+- Family / Relative
+- Friend
+- Food delivery
+- Parcel / Courier
+- Maintenance / Repair
+- Service / Business
+- Other
+
+When `Other` is selected, show a small text box to explain the purpose.
+
+After successful registration, display:
+
+> Registration successful. Your visitor entry has been recorded. Thank you.
+
+Do not show the visitor's mobile number or any other visitor's information on this screen.
+
+## **3. Google Sheets structure**
+
+The system should automatically create one spreadsheet called `PG Visitor Register`.
+
+It will contain three tabs:
+
+### **A. Visitor Log**
+
+This is the master database. Every successful registration appends a new row.
+
+| Column | Field name              | Type                             |
+| ------ | ----------------------- | -------------------------------- |
+| A      | Entry ID                | Automatically generated ID       |
+| B      | Submitted At (IST)      | Server timestamp                 |
+| C      | Visitor Name            | Text                             |
+| D      | Purpose of Visit        | Text                             |
+| E      | Resident / Room         | Text                             |
+| F      | Mobile Number           | Text                             |
+| G      | Number of Visitors      | Number                           |
+| H      | Vehicle Number          | Text                             |
+| I      | Additional Remarks      | Text                             |
+| J      | Submission Channel      | QR                               |
+| K      | Privacy Acknowledgement | Yes                              |
+| L      | Request ID              | System-generated idempotency key |
+
+The timestamp should be a genuine spreadsheet date/time value, not just text. This makes filtering and reporting easier.
+
+### **B. Dashboard**
+
+The dashboard should calculate automatically:
+
+| Metric                | Calculation                      |
+| --------------------- | -------------------------------- |
+| Today's registrations | Count of today's entries         |
+| Today's visitors      | Sum of visitor counts today      |
+| Monthly registrations | Entries this month               |
+| Monthly visitors      | Sum of visitor counts this month |
+| Purpose breakdown     | Group entries by purpose         |
+| Recent registrations  | Latest 10 entries                |
+
+There must be no active-visitor or currently-inside counter in Version 1.
+
+### **C. Settings**
+
+| Setting                       | Default                          |
+| ----------------------------- | -------------------------------- |
+| PG Name                       | Enter PG name                    |
+| Owner Email Addresses         | Enter authorised email addresses |
+| Daily Summary Time            | 9:00 PM                          |
+| Time Zone                     | Asia/Kolkata                     |
+| Send Summary When No Visitors | Yes                              |
+| Daily Email Enabled           | Yes                              |
+
+Owner email addresses should never be exposed through the public registration page.
+
+## **4. Backend and security specification**
+
+The architecture will use Google Apps Script HTML Service for the webpage and its server communication. The browser will submit the form through `google.script.run`, while the server handles validation and spreadsheet writes.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://developers.google.com\&sz=32)
+
+Google for Developers+1
+
+
+
+**Important implementation rules:**
+
+1. Generate the submission timestamp on the Apps Script server.
+
+2. Generate unique entry IDs on the server.
+
+3. Validate every field on the server, even if the webpage already validates it.
+
+4. Use `LockService` to protect simultaneous spreadsheet writes.&#x20;
+
+   [image](https://www.google.com/s2/favicons?domain=https://developers.google.com\&sz=32)
+
+   Google for Developers
+
+5. Prevent duplicate submissions using a unique request ID.
+
+6. Protect the spreadsheet against formula injection from visitor-entered text.
+
+7. Escape user-generated content wherever it is rendered as HTML.
+
+8. Keep owner-only functions separate from public visitor functions.
+
+9. Do not expose visitor records, spreadsheet IDs or owner email addresses through public APIs.
+
+10. Add a hidden honeypot field for basic bot filtering.
+
+### **Daily email digest**
+
+**Daily PG Visitor Report**
+
+Once daily
+
+Example email · 27 November 2026
+
+**Today's visitor activity**
+
+Total registrations: 12
+
+Total individuals recorded: 17
+
+| Time     | Name  | Purpose     |
+| -------- | ----- | ----------- |
+| 09:15 AM | Rahul | Guest       |
+| 11:30 AM | Amit  | Delivery    |
+| 01:10 PM | Karan | Maintenance |
+
+The full email should contain all registrations from that date. Mobile numbers and additional remarks will be excluded by default.
+
+I suggest a default scheduled summary around 9 PM IST. Google Apps Script time-driven triggers can vary slightly from their configured hour, so it should not be treated as an exact-minute delivery service.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://developers.google.com\&sz=32)
+
+Google for Developers
+
+
+
+The email uses Google's `MailApp` service. Quotas differ between personal Google accounts and Workspace accounts, so the system should log email errors and avoid assuming unlimited sending.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://developers.google.com\&sz=32)
+
+Google for Developers+1
+
+
+
+## **5. Antigravity development prompt**
+
+The following is the main build prompt. It is deliberately specific about the architecture, files, validations, permissions, and testing.
+
+Antigravity's own guidance recommends defining the goal, scope, constraints and verification criteria explicitly, particularly for larger projects.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://antigravity.google\&sz=32)
+
+Google Antigravity Docs
+
+
+
+# PROJECT: PG VISITOR REGISTER — DIGITAL QR ENTRY SYSTEM
+
+## 1. Your role
+
+Act as a senior full-stack developer, Google Apps Script specialist, UI/UX designer and software tester.
+
+Build a complete, working, mobile-first QR-based Visitor Registration System for a Paying Guest (PG) accommodation.
+
+The application will be developed in Google Antigravity.
+
+This is intended to be deployed using Google Apps Script and Google Sheets, without requiring a paid database, separate server hosting or a conventional login system for visitors.
+
+Do not just create a visual prototype. Implement the working backend, form submission, spreadsheet integration, validation, daily email report and deployment documentation.
+
+## 2. Project objective
+
+Create a digital visitor register with this workflow:
+
+1. The PG owner displays a permanent QR code at the entrance.
+2. A visitor scans the QR code using any smartphone camera.
+3. A mobile-friendly registration webpage opens.
+4. The visitor enters the required information.
+5. The visitor submits the form.
+6. Google Apps Script validates the submitted information.
+7. The server generates the actual submission timestamp in Indian Standard Time.
+8. A new visitor record is inserted into Google Sheets.
+9. The visitor sees a successful registration message.
+10. At the configured time every day, the owner receives one summary email containing that day's visitor records.
+
+The QR code must point to the deployed Google Apps Script web application URL.
+
+## 3. Technology stack
+
+Use the following architecture:
+
+Frontend:
+
+- HTML5
+- CSS3
+- Vanilla JavaScript
+- Google Apps Script HTML Service
+
+Backend:
+
+- Google Apps Script
+- JavaScript supported by the Apps Script V8 runtime
+
+Database:
+
+- Google Sheets
+
+Communication:
+
+- google.script.run
+- withSuccessHandler()
+- withFailureHandler()
+
+Notifications:
+
+- Google Apps Script MailApp
+- Installable time-driven triggers
+
+Configuration:
+
+- appsscript.json
+- Google Apps Script project properties where appropriate
+
+Do not use:
+
+- Firebase
+- Supabase
+- MongoDB
+- MySQL
+- paid databases
+- unnecessary Node.js application servers
+- unnecessary frontend frameworks
+- public spreadsheet access
+- exposed API credentials
+- paid third-party services
+
+The core web application must work entirely within Google Apps Script.
+
+## 4. Application design
+
+Application name: PG Visitor Register
+
+Design direction: Minimal, clean, professional and simple.
+
+The interface must be designed primarily for mobile phones.
+
+Visual guidelines:
+
+- White or very light neutral background.
+- Dark charcoal typography.
+- One restrained accent colour.
+- Clear input fields.
+- Rounded corners with moderate radius.
+- Subtle borders.
+- Good spacing between form fields.
+- Readable typography.
+- No unnecessary animations.
+- No oversized decorative graphics.
+- No excessive gradients.
+- No clutter.
+- No unnecessary navigation menus.
+
+The page should look like a professional digital registration form, not a generic administration dashboard.
+
+Use responsive CSS and test at 360px, 390px and desktop widths.
+
+## 5. Visitor webpage
+
+Create the main visitor page with the heading:
+
+"Visitor Registration"
+
+Introductory text:
+
+"Welcome! Please enter your details to register your visit."
+
+Create the following fields in this exact order:
+
+### Field 1: Visitor Name
+
+- Required.
+- Text input.
+- Minimum 2 characters.
+- Maximum 80 characters.
+- Trim leading and trailing spaces.
+
+### Field 2: Purpose of Visit
+
+- Required.
+- Dropdown menu.
+- Options:
+  - Visiting a resident
+  - Family / Relative
+  - Friend
+  - Food delivery
+  - Parcel / Courier
+  - Maintenance / Repair
+  - Service / Business
+  - Other
+
+When Other is selected, allow the visitor to explain the purpose in the Additional Remarks field.
+
+### Field 3: Resident Name / Room Number
+
+- Required.
+- Free-text input.
+- Placeholder: "Enter resident name or room number."
+- Maximum 100 characters.
+
+Do not require a resident directory or database in Version 1.
+
+### Field 4: Mobile Number
+
+- Optional.
+- Accept a valid 10-digit Indian number.
+- Also accept +91 followed by a valid 10-digit number.
+- Reject invalid numbers when supplied.
+
+### Field 5: Number of Visitors
+
+- Required.
+- Numeric input.
+- Default value: 1.
+- Minimum: 1.
+- Maximum: 20.
+- Whole numbers only.
+
+### Field 6: Vehicle Number
+
+- Optional.
+- Text input.
+- Support common Indian registration formats.
+- Allow reasonable spacing and formatting variations.
+- Do not use an excessively restrictive vehicle-number regex.
+
+### Field 7: Additional Remarks
+
+- Optional.
+- Multiline text area.
+- Maximum 300 characters.
+
+### Privacy acknowledgement
+
+Display a required checkbox:
+
+"I confirm that these details are accurate and understand they will be used for PG visitor management."
+
+Record the acknowledgement in Google Sheets.
+
+### Submit button
+
+Button text:
+
+"Submit Registration"
+
+While submitting:
+
+- Disable the button.
+- Display a loading indicator.
+- Prevent double-click submissions.
+- Preserve the request ID if the request needs to be retried.
+
+On success, display:
+
+"Registration Successful"
+
+Supporting message:
+
+"Your visitor entry has been recorded. Thank you."
+
+Do not show spreadsheet information, visitor history, mobile numbers or administrative controls.
+
+On failure, show a clear and understandable error with an option to retry.
+
+Do not clear visitor information when a temporary network error occurs.
+
+## 6. Submission timestamp and data integrity
+
+The timestamp must be generated by the server at the point when the record is successfully processed.
+
+Do not trust the visitor's phone clock.
+
+Use:
+
+- Script timezone: Asia/Kolkata
+- Spreadsheet timezone: Asia/Kolkata
+- Display format: dd-MMM-yyyy hh:mm:ss AM/PM
+
+Store the timestamp as a genuine Date value in Google Sheets.
+
+Version 1 does not need a separate QR scan timestamp.
+
+Do not claim that scanning the QR proves physical presence at the PG.
+
+Generate a unique Entry ID using a reliable server-side UUID mechanism.
+
+Generate a unique request ID for each form session to protect against duplicate writes caused by repeated submissions or network retries.
+
+Use server-side validation for all submitted fields.
+
+## 7. Google Sheets database
+
+Automatically initialise a Google Spreadsheet named:
+
+PG Visitor Register
+
+Create exactly three primary tabs:
+
+### Sheet 1: Visitor Log
+
+Create these columns in this exact order:
+
+A. Entry ID\
+B. Submitted At (IST)\
+C. Visitor Name\
+D. Purpose of Visit\
+E. Resident / Room\
+F. Mobile Number\
+G. Number of Visitors\
+H. Vehicle Number\
+I. Additional Remarks\
+J. Submission Channel\
+K. Privacy Acknowledgement\
+L. Request ID
+
+Requirements:
+
+- Freeze the header row.
+- Apply appropriate column widths.
+- Apply professional but minimal formatting.
+- Use filters.
+- Format the date/time column correctly.
+- Keep phone and vehicle fields as text.
+- Use data validation where appropriate.
+- Preserve all existing records.
+- Never overwrite old registrations.
+- Append new submissions as new rows.
+- Do not store visitor-entered text as executable spreadsheet formulas.
+
+For formula-injection protection, sanitise strings beginning with formula-triggering characters before saving them as literal text.
+
+### Sheet 2: Dashboard
+
+Create a simple owner-facing dashboard.
+
+Include:
+
+1. Registrations today.
+2. Total individuals recorded today.
+3. Registrations this month.
+4. Total individuals recorded this month.
+5. Purpose-wise visitor breakdown.
+6. Recent 10 registrations.
+
+Metrics must update automatically as new entries are submitted.
+
+Use genuine formulas or reliable server-side calculations.
+
+Do not display an active visitor count or claim to know who is currently inside the PG.
+
+### Sheet 3: Settings
+
+Create the following configurable settings:
+
+- PG Name
+- Owner Email Addresses
+- Daily Summary Time
+- Time Zone
+- Daily Email Enabled
+- Send Summary When No Visitors
+
+Default values:
+
+PG Name: YOUR PG NAME\
+Daily Summary Time: 21:00\
+Time Zone: Asia/Kolkata\
+Daily Email Enabled: TRUE\
+Send Summary When No Visitors: TRUE
+
+Owner email addresses should be entered by the owner, not collected from visitors.
+
+Never return owner email addresses through any public frontend function.
+
+## 8. Backend implementation
+
+Implement the following public interfaces:
+
+### doGet()
+
+- Serve the registration webpage.
+- Set an appropriate page title.
+- Configure the viewport for mobile devices.
+- Do not expose administrative information.
+
+### getPublicConfig()
+
+- Return only public configuration required by the visitor interface.
+- It may return the configured PG name.
+- Do not return spreadsheet IDs, administrator emails, private settings or visitor records.
+
+### submitVisitor(payload)
+
+This is the primary registration endpoint.
+
+The endpoint must:
+
+1. Validate the payload.
+2. Reject invalid data.
+3. Sanitize text.
+4. Verify the required privacy acknowledgement.
+5. Validate visitor count.
+6. Validate optional mobile and vehicle details.
+7. Check the request ID to avoid duplicate submission.
+8. Generate a unique Entry ID.
+9. Generate the timestamp on the server.
+10. Acquire an appropriate script lock.
+11. Append exactly one row to Visitor Log.
+12. Release the lock safely.
+13. Return a structured success or failure response.
+
+The browser should communicate with this endpoint using google.script.run.
+
+Use success and failure handlers correctly because google.script.run calls are asynchronous.
+
+Keep internal helper functions private by ending their names with an underscore where appropriate.
+
+Do not expose a public function that returns all visitor records.
+
+## 9. Security and privacy
+
+Implement the following protections:
+
+- The Google Sheet must remain private.
+- Visitors must never receive direct spreadsheet access.
+- Public users must not be able to read the visitor log.
+- Only the required registration methods should be exposed to the webpage.
+- All field validation must happen server-side.
+- Use LockService to prevent conflicting concurrent writes.
+- Add a hidden honeypot field for basic bot detection.
+- Prevent duplicate submissions using request IDs.
+- Prevent spreadsheet formula injection.
+- Escape user-generated content in HTML.
+- Do not expose administrator email addresses.
+- Do not store unnecessary visitor information.
+- Never ask for Aadhaar, identity documents, passwords or sensitive personal information.
+- Do not store authentication tokens in frontend JavaScript.
+
+The application will be deployed to execute as the deploying owner, with anonymous public access if the Google account and administrator policies allow it.
+
+The public webpage should only be able to submit registrations, not retrieve private records.
+
+## 10. Daily email summary
+
+Implement a daily visitor-summary email using Google Apps Script MailApp.
+
+Default schedule: approximately 9 PM Asia/Kolkata.
+
+Use an installable time-driven trigger.
+
+Create a function to install the trigger safely and make it idempotent. Running setup multiple times must not create duplicate triggers.
+
+Read the recipient email addresses from the Settings sheet.
+
+The email should include:
+
+Subject:\
+PG Visitor Register — Daily Report — [Date]
+
+Email content:
+
+- PG name.
+- Date.
+- Total registrations.
+- Total individuals recorded.
+- List of visitors.
+- Submission time.
+- Visitor name.
+- Purpose.
+- Resident / Room.
+- Number of visitors.
+- Vehicle number when supplied.
+
+Do not include mobile numbers or additional remarks in the email by default.
+
+If no visitors were recorded and the empty-report option is enabled, send:
+
+"No visitor registrations were recorded today."
+
+If the email fails:
+
+- Log the error.
+- Do not modify visitor entries.
+- Do not delete the day's records.
+- Make the next scheduled execution possible.
+
+Include a manual test function that the owner can run to send a test summary after configuration.
+
+Use the configured timezone for date boundaries and report formatting.
+
+Do not send an email for every visitor. Only the daily summary is required.
+
+## 11. Recommended source file structure
+
+Create clean, logically separated source files.
+
+Suggested Apps Script files:
+
+- Code.gs — Web app entry point and public functions.
+- Setup.gs — Spreadsheet creation and initialisation.
+- Validation.gs — Server-side validation and sanitisation.
+- VisitorService.gs — Entry insertion and request ID handling.
+- Dashboard.gs — Dashboard calculations.
+- EmailService.gs — Daily email summaries.
+- Triggers.gs — Scheduled trigger management.
+- Index.html — Main visitor webpage.
+- Styles.html — CSS.
+- Client.html — Client-side JavaScript.
+- appsscript.json — Project manifest.
+
+You may adjust the file structure if necessary, but preserve separation between public functions, internal helpers and configuration.
+
+Create a README.md containing complete development and deployment instructions.
+
+## 12. Google Apps Script configuration
+
+Set:
+
+timeZone: Asia/Kolkata
+
+The script must support a standalone Google Apps Script project.
+
+Use a configurable Spreadsheet ID stored securely in Script Properties.
+
+The setup process should be able to:
+
+1. Create a new spreadsheet if no spreadsheet ID has been configured.
+2. Save its ID in Script Properties.
+3. Create the three required tabs.
+4. Set the spreadsheet timezone.
+5. Add headers and formatting.
+6. Initialise settings.
+7. Provide the generated spreadsheet URL for the owner.
+
+Never hardcode spreadsheet IDs or owner email addresses in public frontend code.
+
+The application must work without a separate database.
+
+## 13. QR code and permanent entry link
+
+The deployed web app URL will be the permanent registration link.
+
+Include a QR setup section in README.md.
+
+Explain how to:
+
+1. Deploy the application.
+2. Obtain the production web app URL ending in /exec.
+3. Generate a high-resolution QR code from that URL.
+4. Print it and display it at the PG entrance.
+5. Test the printed QR using a phone that is not signed into the owner's Google account.
+
+The QR must point to the production URL, not the temporary testing URL.
+
+Do not generate a QR code containing a placeholder URL.
+
+Keep the QR independent of the spreadsheet URL.
+
+## 14. Deployment instructions
+
+Provide a beginner-friendly deployment guide.
+
+The guide must cover:
+
+1. Creating a standalone Google Apps Script project.
+2. Adding the generated source files.
+3. Configuring appsscript.json.
+4. Running the setup function.
+5. Authorising required Google permissions.
+6. Finding the generated Google Spreadsheet.
+7. Entering authorised owner email addresses.
+8. Installing the daily email trigger.
+9. Testing a sample registration.
+10. Deploying as a Google Apps Script web app.
+
+Deployment configuration:
+
+Execute as:\
+Me / deploying account.
+
+Access:\
+Anyone, including anonymous visitors, where supported by the Google account and organisation policies.
+
+Do not set the spreadsheet itself to public access.
+
+If anonymous deployment is blocked by Google Workspace policy, explain the limitation and do not silently substitute an authentication requirement.
+
+Explain how to update a deployed application using a new deployment version while keeping the permanent /exec URL and existing QR code.
+
+## 15. Quality assurance and tests
+
+Do not finish by simply saying the application has been created.
+
+Test these scenarios:
+
+### Form testing
+
+- Valid complete submission.
+- Missing visitor name.
+- Missing purpose.
+- Missing resident / room.
+- Invalid phone number.
+- Visitor count below 1.
+- Visitor count above 20.
+- Decimal visitor count.
+- Optional fields left blank.
+- Other purpose with additional explanation.
+- Long additional remarks.
+- Malicious HTML entered as text.
+- Spreadsheet formula injection attempts.
+
+### Data testing
+
+- Confirm one row is appended for one successful submission.
+- Confirm unique entry IDs.
+- Confirm correct IST timestamp.
+- Confirm old data is preserved.
+- Confirm request ID prevents duplicate writes.
+- Confirm simultaneous submissions do not overwrite one another.
+
+### Security testing
+
+- Anonymous visitors cannot read the spreadsheet.
+- Anonymous visitors cannot retrieve historical visitor records.
+- Public methods do not return private settings.
+- Owner emails are not exposed.
+- Direct manipulation of frontend validation does not bypass backend validation.
+
+### Daily summary testing
+
+- Test email generation with records.
+- Test email generation with zero records.
+- Test more than one owner email address.
+- Confirm no duplicate daily triggers are created.
+- Confirm email failures are logged.
+
+### Responsive testing
+
+- Test at 360px width.
+- Test at 390px width.
+- Test at desktop width.
+- Ensure no horizontal overflow.
+- Confirm the submit button is usable on mobile.
+- Confirm loading, success and failure states display correctly.
+
+If a real Google account is not connected to the development environment, do not falsely claim that a live Google Sheets submission or email has been tested. Provide a clear manual verification checklist instead.
+
+## 16. Definition of done
+
+The project is complete when:
+
+- The visitor webpage works on mobile.
+- The form submits successfully to Apps Script.
+- Data is stored in the correct Google Sheet.
+- The server generates the correct timestamp.
+- Duplicate requests are handled safely.
+- The dashboard updates automatically.
+- The daily digest is implemented and configurable.
+- The spreadsheet remains private.
+- Anonymous registration works where deployment policies allow it.
+- The source files are organised and documented.
+- Deployment instructions are complete.
+- The QR setup process is explained.
+- All tests have results documented.
+
+## 17. Development instructions
+
+Start by inspecting the project workspace.
+
+First prepare a technical implementation plan and identify any Apps Script limitations before modifying files.
+
+Then implement the complete application.
+
+Do not ask me for information that can be provided through configuration placeholders.
+
+For missing information, use configurable defaults.
+
+Do not invent credentials, spreadsheet IDs or owner email addresses.
+
+Use the official Google Apps Script documentation when uncertain about APIs or deployment settings.
+
+Keep the application minimal and avoid unnecessary features.
+
+Do not implement visitor checkout, WhatsApp notifications, SMS notifications, a resident login system or public owner dashboards in Version 1.
+
+Do not claim successful deployment without verifying it.
+
+Finally, provide:
+
+- A list of created files.
+- A summary of implemented functions.
+- Any remaining manual configuration.
+- Any deployment limitations.
+- Test results.
+- Exact next steps for making the QR code operational.
+
+Build this as a reliable, usable PG Visitor Register, not merely a design demonstration.
+
+## **6. How to execute this in Antigravity**
+
+I recommend doing this in stages rather than asking the agent to deploy everything in one uncontrolled operation.
+
+1. **Create the project**
+
+   Create an empty folder named `pg-visitor-register` and open it in Google Antigravity.
+2. **Give Antigravity the prompt**
+
+   Paste the complete build prompt above. Ask it to prepare its implementation plan first using `/plan`.
+3. **Review the generated code**
+
+   Check the Apps Script files, HTML, validation logic, settings and README. Ask the agent to correct issues before deployment.
+4. **Connect Google Apps Script**
+
+   Transfer the files to a standalone Apps Script project. You can do this through the Apps Script editor or use Google's `clasp` command-line workflow.
+5. **Set up the database**
+
+   Run the setup function, authorise Google permissions and verify the generated spreadsheet.
+6. **Configure owner notifications**
+
+   Add the owner's email address in the Settings tab and install the daily summary trigger.
+7. **Deploy and print the QR**
+
+   Deploy the web app, test it from an outside phone, generate a QR from its production URL and print it.
+
+## **7. Things to be aware of before deployment**
+
+There are three important limitations:
+
+**1. Anonymous access:** The registration page needs anonymous access so visitors don't have to sign into Google. Deploy the app as the owner, but keep the actual spreadsheet private. Google supports this execution model, subject to account and administrator policies.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://developers.google.com\&sz=32)
+
+Google for Developers+1
+
+
+
+**2. QR security:** Someone could photograph the QR and share the link. It is a registration mechanism, not proof of physical presence. A reception PIN or staff verification could be introduced later.
+
+**3. Daily email timing:** The 9 PM setting is approximate rather than guaranteed to the exact minute. The daily summary also depends on the account's Apps Script email quotas.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://developers.google.com\&sz=32)
+
+Google for Developers+1
+
+
+
+## **8. Planned future upgrades**
+
+I would keep these outside the first release, but design the database so they can be added without rebuilding it.
+
+[Self-Service Kiosk self registration](https://images.openai.com/static-rsc-4/YkjodIYvGLuzhFDwC7-3ARvKJYbNhw7-o666055PRulrlIpFDClf-FHTxIPAF643-8Dk9A4_WGIbddFalE7lmImVddqnwYLa4VTuMsaxEYIeLdS3KHDxPdvQ_xj8GtaDUf-cdht-30_Aza3t2QzUC29NMrYDFsipT70GlalH294?purpose=inline)
+
+**Version 2 — Visitor Check-out**
+
+Add exit-time records and a check-in/check-out history using the original Entry ID.
+
+[Umami - Features, Pricing & Alternatives 2026 - NewMetrics](https://images.openai.com/static-rsc-4/YO0VWOtElVu_N5b6uEbgVrvwNwV6Oq2P9JY3KKWG2o2pqNMEGpOpDuB8YpXlEqVeaW974bWOWrKzolw6rx1jcy1G7xGq6-o2XCOafJyzhfuSvtSQzdOXl895fFpE8l04EB2-2eZJzZBxN5rDaeGC3pfGN5E7eDwwVcJtc0fUkXM?purpose=inline)
+
+**Version 3 — Owner Web Dashboard**
+
+Private owner login, visitor search, export, filtering and monthly reports.
+
+**Version 4 — Advanced Security**
+
+Reception PIN, staff confirmation, suspicious-entry handling and optional notifications.
+
+**My recommendation:** Build and test Version 1 first. Keep Google Sheets as the single source of truth, and avoid introducing a second database until there is a genuine need.
+
+Once Antigravity generates the project, bring its source files or screenshots here and we can review the implementation for bugs, security gaps and deployment readiness before you put the QR code at the PG entrance.

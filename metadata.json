@@ -1,0 +1,6 @@
+{
+  "name": "PG Visitor",
+  "description": "QR-based digital visitor registration, real-time admin dashboard, and daily report management for Paying Guest accommodations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

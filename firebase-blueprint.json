@@ -1,0 +1,167 @@
+{
+  "entities": {
+    "PgSettings": {
+      "title": "PG Settings",
+      "description": "Configuration for the PG Visitor Register belonging to an owner account.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner Firebase UID."
+        },
+        "pgName": {
+          "type": "string",
+          "description": "Display name of the Paying Guest accommodation (2-100 chars)."
+        },
+        "ownerEmails": {
+          "type": "string",
+          "description": "Comma-separated authorised owner email addresses for daily summaries."
+        },
+        "dailySummaryTime": {
+          "type": "string",
+          "description": "Scheduled daily summary time in 24h format (e.g., 21:00)."
+        },
+        "timeZone": {
+          "type": "string",
+          "description": "IANA timezone identifier (default Asia/Kolkata)."
+        },
+        "dailyEmailEnabled": {
+          "type": "boolean",
+          "description": "Whether daily summary email notifications are enabled."
+        },
+        "sendSummaryWhenNoVisitors": {
+          "type": "boolean",
+          "description": "Whether to send a summary report even when zero visitors were recorded."
+        },
+        "webAppUrl": {
+          "type": "string",
+          "description": "Optional Google Apps Script / Web App URL for browser QR access and Sheets sync."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when settings were created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when settings were last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "pgName",
+        "dailySummaryTime",
+        "timeZone",
+        "dailyEmailEnabled",
+        "sendSummaryWhenNoVisitors",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VisitorEntry": {
+      "title": "Visitor Entry",
+      "description": "Visitor check-in and check-out registration record with server timestamps and idempotency requestId.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated PG owner Firebase UID."
+        },
+        "entryId": {
+          "type": "string",
+          "description": "Unique human-readable entry identifier (e.g., PGV-A1B2C3D4)."
+        },
+        "visitorName": {
+          "type": "string",
+          "description": "Visitor full name (2-80 chars, formula-sanitized)."
+        },
+        "purpose": {
+          "type": "string",
+          "enum": [
+            "Visiting a resident",
+            "Family / Relative",
+            "Friend",
+            "Food delivery",
+            "Parcel / Courier",
+            "Maintenance / Repair",
+            "Service / Business",
+            "Other"
+          ],
+          "description": "Purpose of the visit."
+        },
+        "residentRoom": {
+          "type": "string",
+          "description": "Resident name or room number being visited (1-100 chars)."
+        },
+        "mobileNumber": {
+          "type": "string",
+          "description": "Optional validated Indian 10-digit or +91 mobile number."
+        },
+        "visitorCount": {
+          "type": "integer",
+          "description": "Number of visitors in the group (1-20)."
+        },
+        "vehicleNumber": {
+          "type": "string",
+          "description": "Optional vehicle registration number (4-20 chars)."
+        },
+        "remarks": {
+          "type": "string",
+          "description": "Optional additional remarks or Other purpose explanation (max 300 chars)."
+        },
+        "submissionChannel": {
+          "type": "string",
+          "enum": ["QR", "KIOSK", "WEB"],
+          "description": "Channel through which the registration was submitted."
+        },
+        "privacyAcknowledged": {
+          "type": "boolean",
+          "description": "Must be true confirming accuracy and consent for PG visitor management."
+        },
+        "visitStatus": {
+          "type": "string",
+          "enum": ["CHECKED_IN", "CHECKED_OUT"],
+          "description": "Visit lifecycle state for daily check-in/check-out monitoring."
+        },
+        "requestId": {
+          "type": "string",
+          "description": "Unique client session idempotency key matching the document ID."
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated check-in timestamp (FieldValue.serverTimestamp())."
+        },
+        "checkedOutAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server-generated check-out timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "entryId",
+        "visitorName",
+        "purpose",
+        "residentRoom",
+        "visitorCount",
+        "submissionChannel",
+        "privacyAcknowledged",
+        "visitStatus",
+        "requestId",
+        "submittedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/settings/{configId}": {
+      "schema": { "$ref": "#/entities/PgSettings" },
+      "description": "Owner-scoped PG configuration document (configId = config)."
+    },
+    "/users/{userId}/visitors/{entryDocId}": {
+      "schema": { "$ref": "#/entities/VisitorEntry" },
+      "description": "Owner-scoped visitor check-in/check-out log entries keyed by idempotency requestId."
+    }
+  }
+}
