@@ -17,3 +17,19 @@ data class PendingVisitorEntity(
     val submissionChannel: String,
     val recordedAtMillis: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "pending_resident_movements")
+data class PendingResidentMovementEntity(
+    @PrimaryKey val requestId: String,
+    val entryId: String,
+    val studentName: String,
+    val roomNumber: String,
+    val mobileNumber: String,
+    val residentId: String,
+    val purpose: String,
+    val timeOutIst: String,
+    val timeInIst: String,
+    val expectedReturnTime: String,
+    val submissionChannel: String,
+    val recordedAtMillis: Long = System.currentTimeMillis()
+)

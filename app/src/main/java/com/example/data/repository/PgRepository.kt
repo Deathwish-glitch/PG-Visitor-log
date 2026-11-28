@@ -9,6 +9,7 @@ import com.example.data.model.PgSettings
 import com.example.data.model.VisitorEntry
 import com.example.data.remote.AppsScriptClient
 import com.example.data.remote.OperationType
+import com.example.data.remote.QrServerHealthResult
 import com.example.data.remote.handleFirestoreError
 import com.example.domain.IstTimeFormatter
 import com.example.domain.ValidatedVisitorForm
@@ -421,10 +422,260 @@ class PgRepository(
                     syncedCount++
                 }
             }
+            val pendingResidents = pendingDao.getAllResidentMovementsOnce()
+            for (item in pendingResidents) {
+                val form = com.example.domain.ValidatedResidentMovementForm(
+                    studentName = item.studentName,
+                    roomNumber = item.roomNumber,
+                    mobileNumber = item.mobileNumber,
+                    residentId = item.residentId,
+                    purpose = item.purpose,
+                    timeOutIst = item.timeOutIst,
+                    timeInIst = item.timeInIst,
+                    expectedReturnTime = item.expectedReturnTime
+                )
+                val res = submitResidentMovementToFirestore(
+                    userId = uid,
+                    form = form,
+                    requestId = item.requestId,
+                    channel = item.submissionChannel
+                )
+                if (res.isSuccess) {
+                    pendingDao.deleteResidentMovementByRequestId(item.requestId)
+                    syncedCount++
+                }
+            }
             Result.success(syncedCount)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    fun observePendingResidentMovements(): Flow<List<com.example.data.local.PendingResidentMovementEntity>> =
+        pendingDao.observeAllResidentMovements()
+
+    fun observeResidentMovements(userId: String): Flow<List<com.example.data.model.ResidentMovement>> = flow {
+        val uid = requireUserId()
+        check(uid == userId) { "Signed-in user changed; refusing cross-user resident movement list." }
+        val colRef = db.collection("users").document(uid).collection("resident_movements")
+        val path = colRef.path
+        emitAll(
+            colRef.snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        com.example.data.model.ResidentMovement::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.submittedAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val toLog = firestoreError ?: (error as? Exception)
+                    if (toLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(toLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun submitResidentMovementToFirestore(
+        userId: String,
+        form: com.example.domain.ValidatedResidentMovementForm,
+        requestId: String,
+        channel: String = "QR",
+        webAppUrl: String = ""
+    ): Result<SubmitOutcome> {
+        var docPath = "users/$userId/resident_movements/$requestId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "Signed-in user mismatch." }
+            require(requestId.length in 8..64) { "Invalid requestId." }
+            val entryId = "PGR-${requestId.replace("-", "").take(8).uppercase()}"
+
+            val docRef = db.collection("users").document(uid)
+                .collection("resident_movements").document(requestId)
+            docPath = docRef.path
+
+            if (docRef.get().await().exists()) {
+                return Result.success(
+                    SubmitOutcome(
+                        entryId = entryId,
+                        duplicatePrevented = true,
+                        storedInCloud = true
+                    )
+                )
+            }
+
+            val payload = mapOf(
+                "userId" to uid,
+                "entryId" to entryId,
+                "studentName" to form.studentName,
+                "roomNumber" to form.roomNumber,
+                "mobileNumber" to form.mobileNumber,
+                "residentId" to form.residentId,
+                "purpose" to form.purpose,
+                "timeOutIst" to form.timeOutIst,
+                "timeInIst" to form.timeInIst,
+                "expectedReturnTime" to form.expectedReturnTime,
+                "submissionChannel" to channel,
+                "privacyAcknowledged" to true,
+                "movementStatus" to com.example.data.model.ResidentMovement.STATUS_OUT,
+                "requestId" to requestId,
+                "submittedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+
+            var syncedToSheets = false
+            if (webAppUrl.isNotBlank()) {
+                syncedToSheets = appsScriptClient.postResidentMovement(
+                    webAppUrl = webAppUrl,
+                    entryId = entryId,
+                    requestId = requestId,
+                    studentName = form.studentName,
+                    roomNumber = form.roomNumber,
+                    mobileNumber = form.mobileNumber,
+                    residentId = form.residentId,
+                    purpose = form.purpose,
+                    timeOutIst = form.timeOutIst,
+                    timeInIst = form.timeInIst,
+                    expectedReturnTime = form.expectedReturnTime,
+                    channel = channel
+                ).isSuccess
+            }
+
+            Result.success(
+                SubmitOutcome(
+                    entryId = entryId,
+                    duplicatePrevented = false,
+                    storedInCloud = true,
+                    syncedToSheets = syncedToSheets
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun submitResidentMovementOfflineOrExternal(
+        form: com.example.domain.ValidatedResidentMovementForm,
+        requestId: String,
+        channel: String = "QR",
+        webAppUrl: String = ""
+    ): Result<SubmitOutcome> {
+        return try {
+            val entryId = "PGR-${requestId.replace("-", "").take(8).uppercase()}"
+            var syncedToSheets = false
+            if (webAppUrl.isNotBlank()) {
+                val remoteResult = appsScriptClient.postResidentMovement(
+                    webAppUrl = webAppUrl,
+                    entryId = entryId,
+                    requestId = requestId,
+                    studentName = form.studentName,
+                    roomNumber = form.roomNumber,
+                    mobileNumber = form.mobileNumber,
+                    residentId = form.residentId,
+                    purpose = form.purpose,
+                    timeOutIst = form.timeOutIst,
+                    timeInIst = form.timeInIst,
+                    expectedReturnTime = form.expectedReturnTime,
+                    channel = channel
+                )
+                syncedToSheets = remoteResult.isSuccess
+            }
+
+            if (!syncedToSheets) {
+                val inserted = pendingDao.insertResidentMovementIfAbsent(
+                    com.example.data.local.PendingResidentMovementEntity(
+                        requestId = requestId,
+                        entryId = entryId,
+                        studentName = form.studentName,
+                        roomNumber = form.roomNumber,
+                        mobileNumber = form.mobileNumber,
+                        residentId = form.residentId,
+                        purpose = form.purpose,
+                        timeOutIst = form.timeOutIst,
+                        timeInIst = form.timeInIst,
+                        expectedReturnTime = form.expectedReturnTime,
+                        submissionChannel = channel
+                    )
+                )
+                Result.success(
+                    SubmitOutcome(
+                        entryId = entryId,
+                        duplicatePrevented = inserted == -1L,
+                        storedInCloud = false,
+                        syncedToSheets = false
+                    )
+                )
+            } else {
+                Result.success(
+                    SubmitOutcome(
+                        entryId = entryId,
+                        duplicatePrevented = false,
+                        storedInCloud = false,
+                        syncedToSheets = true
+                    )
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markResidentReturned(
+        userId: String,
+        docId: String,
+        timeInIst: String = IstTimeFormatter.formatInputDateTimeIst()
+    ): Result<Unit> {
+        var docPath = "users/$userId/resident_movements/$docId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "Signed-in user mismatch." }
+            require(docId.isNotBlank()) { "Document ID cannot be blank." }
+            val docRef = db.collection("users").document(uid)
+                .collection("resident_movements").document(docId)
+            docPath = docRef.path
+            docRef.update(
+                mapOf(
+                    "movementStatus" to com.example.data.model.ResidentMovement.STATUS_RETURNED,
+                    "timeInIst" to timeInIst.take(40),
+                    "returnedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteResidentMovement(userId: String, docId: String): Result<Unit> {
+        var docPath = "users/$userId/resident_movements/$docId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "Signed-in user mismatch." }
+            require(docId.isNotBlank()) { "Document ID cannot be blank." }
+            val docRef = db.collection("users").document(uid)
+                .collection("resident_movements").document(docId)
+            docPath = docRef.path
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
             Result.failure(e)
         }
     }
@@ -446,5 +697,9 @@ class PgRepository(
             handleFirestoreError(e, OperationType.DELETE, docPath)
             Result.failure(e)
         }
+    }
+
+    suspend fun checkQrServerHealth(url: String): QrServerHealthResult {
+        return appsScriptClient.checkQrServerHealth(url)
     }
 }

@@ -152,6 +152,108 @@
         "requestId",
         "submittedAt"
       ]
+    },
+    "ResidentMovement": {
+      "title": "Resident Out-In Movement",
+      "description": "Mandatory QR-scan movement log for PG residents and students leaving and returning to the PG.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated PG owner Firebase UID."
+        },
+        "entryId": {
+          "type": "string",
+          "description": "Unique movement reference identifier (e.g., PGR-A1B2C3D4)."
+        },
+        "studentName": {
+          "type": "string",
+          "description": "Resident or student full name (2-80 chars, formula-sanitized)."
+        },
+        "roomNumber": {
+          "type": "string",
+          "description": "Mandatory PG room number (1-30 chars)."
+        },
+        "mobileNumber": {
+          "type": "string",
+          "description": "Mandatory validated 10-digit or +91 Indian mobile number."
+        },
+        "residentId": {
+          "type": "string",
+          "description": "Mandatory personal identifier such as Student ID, Roll Number, or PG ID (2-40 chars)."
+        },
+        "purpose": {
+          "type": "string",
+          "enum": [
+            "College / Class",
+            "Office / Work",
+            "Library / Study",
+            "Market / Errands",
+            "Hospital / Medical",
+            "Home / Weekend Visit",
+            "Coaching / Tuition",
+            "Other"
+          ],
+          "description": "Mandatory purpose for leaving the PG."
+        },
+        "timeOutIst": {
+          "type": "string",
+          "description": "Mandatory scan date-time when leaving the PG (auto-filled in IST)."
+        },
+        "timeInIst": {
+          "type": "string",
+          "description": "Mandatory scan/return date-time in IST (auto-filled with scan date-time)."
+        },
+        "expectedReturnTime": {
+          "type": "string",
+          "description": "Mandatory expected return time (2-60 chars)."
+        },
+        "submissionChannel": {
+          "type": "string",
+          "enum": ["QR", "KIOSK", "WEB"],
+          "description": "Channel through which the movement entry was submitted."
+        },
+        "privacyAcknowledged": {
+          "type": "boolean",
+          "description": "Must be true confirming accuracy for PG resident safety register."
+        },
+        "movementStatus": {
+          "type": "string",
+          "enum": ["OUT", "RETURNED"],
+          "description": "Resident movement lifecycle state."
+        },
+        "requestId": {
+          "type": "string",
+          "description": "Unique client session idempotency key matching the document ID."
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated submission timestamp (FieldValue.serverTimestamp())."
+        },
+        "returnedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server-generated return timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "entryId",
+        "studentName",
+        "roomNumber",
+        "mobileNumber",
+        "residentId",
+        "purpose",
+        "timeOutIst",
+        "timeInIst",
+        "expectedReturnTime",
+        "submissionChannel",
+        "privacyAcknowledged",
+        "movementStatus",
+        "requestId",
+        "submittedAt"
+      ]
     }
   },
   "firestore": {
@@ -162,6 +264,10 @@
     "/users/{userId}/visitors/{entryDocId}": {
       "schema": { "$ref": "#/entities/VisitorEntry" },
       "description": "Owner-scoped visitor check-in/check-out log entries keyed by idempotency requestId."
+    },
+    "/users/{userId}/resident_movements/{movementDocId}": {
+      "schema": { "$ref": "#/entities/ResidentMovement" },
+      "description": "Owner-scoped PG resident/student out-in movement logs keyed by idempotency requestId."
     }
   }
 }

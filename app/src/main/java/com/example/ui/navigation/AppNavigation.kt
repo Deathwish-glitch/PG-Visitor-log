@@ -28,6 +28,7 @@ import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.VisitorRegistrationScreen
 import com.example.ui.viewmodel.AdminDashboardViewModel
 import com.example.ui.viewmodel.AdminSessionViewModel
+import com.example.ui.viewmodel.PortalFormMode
 import com.example.ui.viewmodel.VisitorFormViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -43,7 +44,10 @@ data object LandingRoute
 data object OnboardingRoute
 
 @Serializable
-data class VisitorRegistrationRoute(val isKioskMode: Boolean = false)
+data class VisitorRegistrationRoute(
+    val isKioskMode: Boolean = false,
+    val openedFromQrScan: Boolean = false
+)
 
 @Serializable
 data object AdminHomeRoute
@@ -64,7 +68,7 @@ fun AppNavigation(
     val navController = rememberNavController()
 
     val startDestination: Any = if (openVisitorFromDeepLink) {
-        VisitorRegistrationRoute(isKioskMode = false)
+        VisitorRegistrationRoute(isKioskMode = false, openedFromQrScan = true)
     } else {
         LandingRoute
     }
@@ -72,7 +76,9 @@ fun AppNavigation(
     LaunchedEffect(openVisitorFromDeepLink) {
         if (openVisitorFromDeepLink) {
             sessionViewModel.revokeAdminSession(auth = auth)
-            navController.navigate(VisitorRegistrationRoute(isKioskMode = false)) {
+            navController.navigate(
+                VisitorRegistrationRoute(isKioskMode = false, openedFromQrScan = true)
+            ) {
                 popUpTo(0) { inclusive = true }
                 launchSingleTop = true
             }
@@ -96,7 +102,9 @@ fun AppNavigation(
                 onContinueAsVisitor = {
                     sessionViewModel.revokeAdminSession(auth = auth)
                     if (hasSeenOnboarding) {
-                        navController.navigate(VisitorRegistrationRoute(isKioskMode = false))
+                        navController.navigate(
+                            VisitorRegistrationRoute(isKioskMode = false, openedFromQrScan = false)
+                        )
                     } else {
                         navController.navigate(OnboardingRoute)
                     }
@@ -109,7 +117,9 @@ fun AppNavigation(
             OnboardingScreen(
                 onGetStarted = {
                     scope.launch { preferences.setHasSeenOnboarding(true) }
-                    navController.navigate(VisitorRegistrationRoute(isKioskMode = false)) {
+                    navController.navigate(
+                        VisitorRegistrationRoute(isKioskMode = false, openedFromQrScan = false)
+                    ) {
                         popUpTo<OnboardingRoute> { inclusive = true }
                     }
                 }
@@ -134,8 +144,13 @@ fun AppNavigation(
             } else {
                 null
             }
+            val initialMode = if (route.openedFromQrScan) {
+                PortalFormMode.RESIDENT_OUT_IN
+            } else {
+                PortalFormMode.VISITOR
+            }
             val visitorViewModel: VisitorFormViewModel = viewModel(
-                key = "visitor_form_${effectiveUserId ?: "guest"}_${route.isKioskMode}",
+                key = "visitor_form_${effectiveUserId ?: "guest"}_${route.isKioskMode}_${route.openedFromQrScan}",
                 factory = viewModelFactory {
                     initializer {
                         val application = checkNotNull(this[APPLICATION_KEY]) {
@@ -147,7 +162,8 @@ fun AppNavigation(
                         val pendingDao = PendingVisitorDatabase.getInstance(application).pendingVisitorDao()
                         VisitorFormViewModel(
                             repository = PgRepository(db = db, pendingDao = pendingDao),
-                            preferences = AppPreferences(application)
+                            preferences = AppPreferences(application),
+                            initialMode = initialMode
                         )
                     }
                 }
@@ -213,7 +229,9 @@ fun AppNavigation(
                     },
                     onContinueAsVisitor = {
                         sessionViewModel.revokeAdminSession(auth = auth)
-                        navController.navigate(VisitorRegistrationRoute(isKioskMode = false))
+                        navController.navigate(
+                            VisitorRegistrationRoute(isKioskMode = false, openedFromQrScan = false)
+                        )
                     }
                 )
             } else {
@@ -245,8 +263,19 @@ fun AppNavigation(
                         ownerDisplayName = user.displayName.orEmpty(),
                         ownerEmail = user.email.orEmpty(),
                         onOpenKioskMode = {
-                            navController.navigate(VisitorRegistrationRoute(isKioskMode = true)) {
+                            navController.navigate(
+                                VisitorRegistrationRoute(isKioskMode = true, openedFromQrScan = false)
+                            ) {
                                 popUpTo<AdminHomeRoute> { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        },
+                        onContinueAsVisitor = {
+                            sessionViewModel.revokeAdminSession(auth = auth)
+                            navController.navigate(
+                                VisitorRegistrationRoute(isKioskMode = false, openedFromQrScan = false)
+                            ) {
+                                popUpTo(0) { inclusive = true }
                                 launchSingleTop = true
                             }
                         },

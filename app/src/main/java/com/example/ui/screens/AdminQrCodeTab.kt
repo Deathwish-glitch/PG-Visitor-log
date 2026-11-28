@@ -26,19 +26,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -50,6 +56,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -66,10 +73,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.model.PgSettings
@@ -84,24 +94,30 @@ import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.SuccessContainer
 import com.example.ui.theme.SuccessEmerald
 import com.example.ui.viewmodel.AdminDashboardViewModel
+import com.example.ui.viewmodel.QrServerCheckUi
 import com.example.ui.viewmodel.UiState
 import com.example.util.QrCodeGenerator
+import java.io.File
 
 @Composable
 fun AdminQrCodeTab(
     viewModel: AdminDashboardViewModel,
     onShowFeedback: (String) -> Unit,
+    onOpenKioskMode: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
     val settings = (settingsState as? UiState.Success)?.data ?: PgSettings()
     val isSaving by viewModel.isSavingSettings.collectAsStateWithLifecycle()
+    val qrServerHealth by viewModel.qrServerHealth.collectAsStateWithLifecycle()
 
     val hasValidWebUrl = remember(settings) { viewModel.hasConfiguredWebPortal(settings) }
     var urlDraft by rememberSaveable { mutableStateOf("") }
     var initializedDraft by remember { mutableStateOf(false) }
     var showPortalPreview by remember { mutableStateOf(false) }
+    var showAppsScriptGuide by remember { mutableStateOf(false) }
 
     LaunchedEffect(settings.webAppUrl) {
         if (!initializedDraft) {
@@ -110,8 +126,11 @@ fun AdminQrCodeTab(
         }
     }
 
-    val qrTargetUrl = remember(settings.webAppUrl) {
+    val qrTargetUrl = remember(settingsState) {
         viewModel.resolveQrTargetUrl()
+    }
+    LaunchedEffect(qrTargetUrl) {
+        viewModel.verifyQrServerHealth(qrTargetUrl)
     }
     // 800px crisp black-on-white QR with ISO 4-module quiet zone for Google Lens & all scanners
     val qrBitmap = remember(qrTargetUrl) { QrCodeGenerator.generateQrBitmap(qrTargetUrl, 800) }
@@ -217,6 +236,188 @@ fun AdminQrCodeTab(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         )
                     }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                clipboardManager.setText(AnnotatedString(qrTargetUrl))
+                                onShowFeedback("QR link copied to clipboard")
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("copy_qr_link_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Copy QR Link", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                        }
+
+                        OutlinedButton(
+                            onClick = { viewModel.verifyQrServerHealth(qrTargetUrl) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("check_qr_server_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Check Server", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    when (val health = qrServerHealth) {
+                        QrServerCheckUi.Checking -> {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Checking QR server reachability...",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                        is QrServerCheckUi.Complete -> {
+                            val res = health.result
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (res.isReachable) SuccessContainer else MaterialTheme.colorScheme.errorContainer,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (res.isReachable) SuccessEmerald.copy(alpha = 0.25f)
+                                    else MaterialTheme.colorScheme.error.copy(alpha = 0.28f)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("qr_server_status_banner")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (res.isReachable) Icons.Outlined.Verified else Icons.Outlined.CloudOff,
+                                        contentDescription = null,
+                                        tint = if (res.isReachable) SuccessEmerald else MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = res.summary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (res.isReachable) SuccessEmerald else MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Working Alternatives Card (Apps Script Free HTTPS + Static Hosting + Instant In-App Kiosk)
+            val isServerOffline = (qrServerHealth as? QrServerCheckUi.Complete)?.result?.isReachable == false
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(
+                    1.dp,
+                    if (isServerOffline) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                    else MaterialTheme.colorScheme.outlineVariant
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = if (isServerOffline) "Working QR Alternatives (Recommended)" else "QR Hosting & Backup Options",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "1) Free Apps Script Server (Recommended): Deploy Code.gs + pg_portal_standalone.html on script.new with 'Anyone' access, then paste its /exec URL below.\n2) Static Host: Deploy web_portal/ via Firebase Hosting, GitHub Pages, or Netlify Drop.\n3) Zero-Server Mode: Use In-App Kiosk Mode on the entrance device directly.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (isCompactWidth) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { showAppsScriptGuide = true },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("setup_apps_script_button")
+                            ) {
+                                Text("Setup Free Apps Script", maxLines = 1, softWrap = false)
+                            }
+                            OutlinedButton(
+                                onClick = onOpenKioskMode,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("qr_launch_kiosk_button")
+                            ) {
+                                Text("Launch In-App Kiosk", maxLines = 1, softWrap = false)
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = { showAppsScriptGuide = true },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("setup_apps_script_button")
+                            ) {
+                                Text("Setup Apps Script", maxLines = 1, softWrap = false)
+                            }
+                            OutlinedButton(
+                                onClick = onOpenKioskMode,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("qr_launch_kiosk_button")
+                            ) {
+                                Text("Launch Kiosk", maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -255,44 +456,87 @@ fun AdminQrCodeTab(
                             .fillMaxWidth()
                             .testTag("qr_web_url_input")
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { viewModel.saveWebAppUrl(urlDraft) },
-                            enabled = !isSaving,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("save_qr_web_url_button")
+                    if (isCompactWidth) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(if (isSaving) "Saving..." else "Save QR URL")
+                            Button(
+                                onClick = { viewModel.saveWebAppUrl(urlDraft) },
+                                enabled = !isSaving,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("save_qr_web_url_button")
+                            ) {
+                                Text(if (isSaving) "Saving..." else "Save QR URL", maxLines = 1, softWrap = false)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    if (hasValidWebUrl) {
+                                        val openIntent = Intent(Intent.ACTION_VIEW, Uri.parse(qrTargetUrl))
+                                        runCatching { context.startActivity(openIntent) }
+                                            .onFailure { showPortalPreview = true }
+                                    } else {
+                                        showPortalPreview = true
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("preview_web_portal_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (hasValidWebUrl) Icons.Outlined.OpenInBrowser else Icons.Outlined.Visibility,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (hasValidWebUrl) "Open URL" else "Preview Form", maxLines = 1, softWrap = false)
+                            }
                         }
-                        OutlinedButton(
-                            onClick = {
-                                if (hasValidWebUrl) {
-                                    val openIntent = Intent(Intent.ACTION_VIEW, Uri.parse(qrTargetUrl))
-                                    runCatching { context.startActivity(openIntent) }
-                                        .onFailure { showPortalPreview = true }
-                                } else {
-                                    showPortalPreview = true
-                                }
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("preview_web_portal_button")
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = if (hasValidWebUrl) Icons.Outlined.OpenInBrowser else Icons.Outlined.Visibility,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (hasValidWebUrl) "Open URL" else "Preview Form")
+                            Button(
+                                onClick = { viewModel.saveWebAppUrl(urlDraft) },
+                                enabled = !isSaving,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("save_qr_web_url_button")
+                            ) {
+                                Text(if (isSaving) "Saving..." else "Save QR URL", maxLines = 1, softWrap = false)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    if (hasValidWebUrl) {
+                                        val openIntent = Intent(Intent.ACTION_VIEW, Uri.parse(qrTargetUrl))
+                                        runCatching { context.startActivity(openIntent) }
+                                            .onFailure { showPortalPreview = true }
+                                    } else {
+                                        showPortalPreview = true
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("preview_web_portal_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (hasValidWebUrl) Icons.Outlined.OpenInBrowser else Icons.Outlined.Visibility,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (hasValidWebUrl) "Open URL" else "Preview Form", maxLines = 1, softWrap = false)
+                            }
                         }
                     }
                 }
@@ -305,13 +549,9 @@ fun AdminQrCodeTab(
                 ) {
                     QrActionButtons(
                         onDownloadPng = {
-                            val poster = QrCodeGenerator.generatePrintablePoster(
-                                pgName = settings.pgName,
-                                qrUrl = qrTargetUrl
-                            )
-                            QrCodeGenerator.savePosterToGallery(context, poster, settings.pgName).fold(
+                            QrCodeGenerator.savePureQrToGallery(context, qrTargetUrl, settings.pgName).fold(
                                 onSuccess = { msg -> onShowFeedback(msg) },
-                                onFailure = { err -> onShowFeedback(err.localizedMessage ?: "Failed to save QR poster") }
+                                onFailure = { err -> onShowFeedback(err.localizedMessage ?: "Failed to save QR PNG") }
                             )
                         },
                         onSharePng = {
@@ -342,13 +582,9 @@ fun AdminQrCodeTab(
                 ) {
                     QrActionButtons(
                         onDownloadPng = {
-                            val poster = QrCodeGenerator.generatePrintablePoster(
-                                pgName = settings.pgName,
-                                qrUrl = qrTargetUrl
-                            )
-                            QrCodeGenerator.savePosterToGallery(context, poster, settings.pgName).fold(
+                            QrCodeGenerator.savePureQrToGallery(context, qrTargetUrl, settings.pgName).fold(
                                 onSuccess = { msg -> onShowFeedback(msg) },
-                                onFailure = { err -> onShowFeedback(err.localizedMessage ?: "Failed to save QR poster") }
+                                onFailure = { err -> onShowFeedback(err.localizedMessage ?: "Failed to save QR PNG") }
                             )
                         },
                         onSharePng = {
@@ -372,6 +608,28 @@ fun AdminQrCodeTab(
                         stacked = false
                     )
                 }
+            }
+
+            OutlinedButton(
+                onClick = {
+                    val poster = QrCodeGenerator.generatePrintablePoster(
+                        pgName = settings.pgName,
+                        qrUrl = qrTargetUrl
+                    )
+                    QrCodeGenerator.savePosterToGallery(context, poster, settings.pgName).fold(
+                        onSuccess = { msg -> onShowFeedback(msg) },
+                        onFailure = { err -> onShowFeedback(err.localizedMessage ?: "Failed to save QR poster") }
+                    )
+                },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("download_poster_button")
+            ) {
+                Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Save Printable Poster PNG", style = MaterialTheme.typography.labelLarge)
             }
 
             OutlinedButton(
@@ -441,6 +699,142 @@ fun AdminQrCodeTab(
             onDismiss = { showPortalPreview = false }
         )
     }
+
+    if (showAppsScriptGuide) {
+        AppsScriptSetupDialog(
+            onCopyCodeGs = {
+                val codeGs = runCatching {
+                    context.assets.open("Code.gs").bufferedReader().use { it.readText() }
+                }.getOrDefault("")
+                if (codeGs.isNotBlank()) {
+                    clipboardManager.setText(AnnotatedString(codeGs))
+                    onShowFeedback("Copied Code.gs to clipboard")
+                } else {
+                    onShowFeedback("Code.gs asset unavailable")
+                }
+            },
+            onCopyPortalHtml = {
+                val html = runCatching {
+                    context.assets.open("pg_portal_standalone.html").bufferedReader().use { it.readText() }
+                }.getOrDefault("")
+                if (html.isNotBlank()) {
+                    clipboardManager.setText(AnnotatedString(html))
+                    onShowFeedback("Copied standalone index.html to clipboard")
+                } else {
+                    onShowFeedback("Portal HTML asset unavailable")
+                }
+            },
+            onShareFiles = {
+                runCatching {
+                    val exportDir = File(context.cacheDir, "exports")
+                    if (!exportDir.exists()) exportDir.mkdirs()
+                    val codeFile = File(exportDir, "Code.gs").apply {
+                        writeText(context.assets.open("Code.gs").bufferedReader().use { it.readText() })
+                    }
+                    val htmlFile = File(exportDir, "index.html").apply {
+                        writeText(context.assets.open("pg_portal_standalone.html").bufferedReader().use { it.readText() })
+                    }
+                    val uris = arrayListOf(
+                        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", codeFile),
+                        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", htmlFile)
+                    )
+                    val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                        type = "text/plain"
+                        putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(intent, "Share Code.gs & index.html"))
+                }.onFailure { err ->
+                    onShowFeedback(err.localizedMessage ?: "Unable to share portal files")
+                }
+            },
+            onOpenScriptNew = {
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://script.new")))
+                }.onFailure {
+                    onShowFeedback("Open https://script.new in your browser")
+                }
+            },
+            onDismiss = { showAppsScriptGuide = false }
+        )
+    }
+}
+
+@Composable
+private fun AppsScriptSetupDialog(
+    onCopyCodeGs: () -> Unit,
+    onCopyPortalHtml: () -> Unit,
+    onShareFiles: () -> Unit,
+    onOpenScriptNew: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
+            Text(
+                text = "Free Apps Script QR Server (60s)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Host your live no-login QR form + Google Sheets log for free on Google's permanent HTTPS server:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "1. Open Google Sheets -> Extensions -> Apps Script (or tap Open script.new below).\n2. Replace Code.gs with the copied Code.gs script.\n3. Add an HTML file named index and paste the copied Portal HTML.\n4. Click Deploy -> New deployment -> Web app -> Execute as: Me, Who has access: Anyone.\n5. Copy the https://script.google.com/macros/s/.../exec link, paste it in the QR URL box, and tap Save QR URL.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                OutlinedButton(
+                    onClick = onCopyCodeGs,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("1. Copy Code.gs", maxLines = 1, softWrap = false)
+                }
+                OutlinedButton(
+                    onClick = onCopyPortalHtml,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("2. Copy Portal HTML (index)", maxLines = 1, softWrap = false)
+                }
+                OutlinedButton(
+                    onClick = onShareFiles,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Share Both Files", maxLines = 1, softWrap = false)
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onOpenScriptNew) {
+                Icon(Icons.Outlined.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Open script.new")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -533,7 +927,7 @@ private fun QrActionButtons(
         ) {
             Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Download PNG", style = MaterialTheme.typography.labelLarge)
+            Text("Download QR PNG", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
         }
         OutlinedButton(
             onClick = onSharePng,
@@ -545,7 +939,7 @@ private fun QrActionButtons(
         ) {
             Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Share Poster", style = MaterialTheme.typography.labelLarge)
+            Text("Share Poster", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
         }
     } else {
         Row(
@@ -562,7 +956,7 @@ private fun QrActionButtons(
             ) {
                 Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Download PNG", style = MaterialTheme.typography.labelLarge)
+                Text("Download QR PNG", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
             }
 
             OutlinedButton(
@@ -575,7 +969,7 @@ private fun QrActionButtons(
             ) {
                 Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Share Poster", style = MaterialTheme.typography.labelLarge)
+                Text("Share Poster", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
             }
         }
     }

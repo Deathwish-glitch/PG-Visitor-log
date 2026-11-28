@@ -72,8 +72,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
+import android.widget.Toast
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -89,6 +94,7 @@ import com.example.domain.VisitorValidator
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.SuccessContainer
 import com.example.ui.theme.SuccessEmerald
+import com.example.ui.viewmodel.PortalFormMode
 import com.example.ui.viewmodel.VisitorFormViewModel
 import com.example.util.QrCodeGenerator
 
@@ -162,6 +168,7 @@ fun VisitorRegistrationScreen(
             if (outcome != null) {
                 RegistrationSuccessView(
                     outcome = outcome,
+                    submittedMode = state.lastSubmittedMode ?: state.activeMode,
                     onRegisterAnother = { viewModel.startNewRegistration() },
                     onDone = handleExitRequest
                 )
@@ -222,6 +229,8 @@ private fun VisitorFormContent(
         unfocusedBorderColor = MaterialTheme.colorScheme.outline
     )
 
+    val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     val qrUrl = remember(state.cachedWebAppUrl) {
         viewModel.resolveVisitorQrUrl()
     }
@@ -259,7 +268,7 @@ private fun VisitorFormContent(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Scan with your phone or fill in the registration form below",
+                    text = "Scan with Google Lens / Camera or fill in the form below",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -292,9 +301,91 @@ private fun VisitorFormContent(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        clipboardManager.setText(AnnotatedString(qrUrl))
+                        Toast.makeText(context, "QR link copied", Toast.LENGTH_SHORT).show()
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("copy_visitor_qr_link_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Copy QR Link", style = MaterialTheme.typography.labelMedium)
+                }
+                if (!com.example.domain.PgQrConfig.isValidPublicHttpsUrl(state.cachedWebAppUrl)) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Tip: Ask Admin to link a live Apps Script /exec URL in QR Code tab for browser scans, or register directly below.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
         }
 
+        // Form Mode Selector: Resident / Student Out-In vs Guest Visitor Check-In
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    PortalFormMode.RESIDENT_OUT_IN to "mode_tab_resident",
+                    PortalFormMode.VISITOR to "mode_tab_visitor"
+                ).forEach { (mode, tag) ->
+                    val isSelected = state.activeMode == mode
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant,
+                        shadowElevation = if (isSelected) 1.dp else 0.dp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { viewModel.selectMode(mode) }
+                            .testTag(tag)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                            Text(
+                                text = mode.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.activeMode == PortalFormMode.RESIDENT_OUT_IN) {
+            ResidentMovementFormContent(
+                state = state,
+                viewModel = viewModel,
+                fieldColors = fieldColors,
+                authenticatedUserId = authenticatedUserId,
+                channel = channel
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+        } else {
         Column {
             Text(
                 text = stringResource(R.string.visitor_reg_title),
@@ -379,7 +470,7 @@ private fun VisitorFormContent(
             value = state.residentRoom,
             onValueChange = viewModel::updateResidentRoom,
             label = { Text("Resident Name / Room Number *") },
-            placeholder = { Text("Enter resident name or room number.") },
+            placeholder = { Text("e.g. Arjun / B-204") },
             leadingIcon = { Icon(Icons.Outlined.MeetingRoom, contentDescription = null) },
             isError = state.fieldErrors.containsKey(VisitorValidator.FIELD_RESIDENT),
             supportingText = state.fieldErrors[VisitorValidator.FIELD_RESIDENT]?.let { msg ->
@@ -669,15 +760,18 @@ private fun VisitorFormContent(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+        }
     }
 }
 
 @Composable
 private fun RegistrationSuccessView(
     outcome: SubmitOutcome,
+    submittedMode: PortalFormMode,
     onRegisterAnother: () -> Unit,
     onDone: () -> Unit
 ) {
+    val isResidentMode = submittedMode == PortalFormMode.RESIDENT_OUT_IN
     Column(
         modifier = Modifier
             .widthIn(max = 480.dp)
@@ -704,7 +798,7 @@ private fun RegistrationSuccessView(
         Spacer(modifier = Modifier.height(22.dp))
 
         Text(
-            text = stringResource(R.string.reg_success_title),
+            text = if (isResidentMode) "Resident Out-In Recorded" else stringResource(R.string.reg_success_title),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground,
@@ -714,7 +808,11 @@ private fun RegistrationSuccessView(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = stringResource(R.string.reg_success_message),
+            text = if (isResidentMode) {
+                "Your Shri Ganesh Boys PG movement log has been recorded with your IST scan timestamp."
+            } else {
+                stringResource(R.string.reg_success_message)
+            },
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -765,7 +863,10 @@ private fun RegistrationSuccessView(
                 .height(52.dp)
                 .testTag("register_another_button")
         ) {
-            Text("Register Another Visitor", style = MaterialTheme.typography.labelLarge)
+            Text(
+                text = if (isResidentMode) "Submit Another Out-In Log" else "Register Another Visitor",
+                style = MaterialTheme.typography.labelLarge
+            )
         }
 
         Spacer(modifier = Modifier.height(10.dp))

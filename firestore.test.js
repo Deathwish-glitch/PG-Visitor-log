@@ -271,3 +271,69 @@ test("Cross-user isolation: Bob cannot read, create, checkout, or delete Alice's
       .set(buildValidVisitor(ALICE_UID, "req-bob-hijack", now))
   );
 });
+
+function buildValidResidentMovement(uid, requestId, now) {
+  return {
+    userId: uid,
+    entryId: "PGR-A1B2C3D4",
+    studentName: "Rohan Deshmukh",
+    roomNumber: "B-204",
+    mobileNumber: "+919876543210",
+    residentId: "STU-2026-104",
+    purpose: "College / Class",
+    timeOutIst: "27-Nov-2026, 09:55 PM",
+    timeInIst: "27-Nov-2026, 09:55 PM",
+    expectedReturnTime: "10:30 PM Today",
+    submissionChannel: "QR",
+    privacyAcknowledged: true,
+    movementStatus: "OUT",
+    requestId: requestId,
+    submittedAt: now,
+  };
+}
+
+test("ResidentMovements: owner can create mandatory log, mark RETURNED once, and query list; rejects missing mandatory fields or cross-user access", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const now = new Date(Date.now() - 3000);
+  const col = aliceDb.collection("users").doc(ALICE_UID).collection("resident_movements");
+
+  await assertSucceeds(col.get());
+  const req1 = "res-11112222";
+  await assertSucceeds(col.doc(req1).set(buildValidResidentMovement(ALICE_UID, req1, now)));
+
+  // Reject missing mandatory field (e.g. expectedReturnTime)
+  const bad = buildValidResidentMovement(ALICE_UID, "res-bad-missing", now);
+  delete bad.expectedReturnTime;
+  await assertFails(col.doc("res-bad-missing").set(bad));
+
+  // Reject unauthenticated and cross-user reads/writes
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("resident_movements").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("resident_movements").get());
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("resident_movements").doc(req1)
+      .update({ movementStatus: "RETURNED", timeInIst: "27-Nov-2026, 10:20 PM", returnedAt: now })
+  );
+
+  // Valid OUT -> RETURNED transition succeeds
+  await assertSucceeds(
+    col.doc(req1).update({
+      movementStatus: "RETURNED",
+      timeInIst: "27-Nov-2026, 10:20 PM",
+      returnedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Terminal-state lock: second update fails
+  await assertFails(
+    col.doc(req1).update({
+      movementStatus: "OUT",
+      timeInIst: "27-Nov-2026, 10:25 PM",
+      returnedAt: new Date(Date.now() - 200),
+    })
+  );
+
+  await assertSucceeds(col.doc(req1).delete());
+});
+

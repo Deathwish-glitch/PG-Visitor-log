@@ -19,4 +19,16 @@ interface PendingVisitorDao {
 
     @Query("DELETE FROM pending_visitors WHERE requestId = :requestId")
     suspend fun deleteByRequestId(requestId: String)
+
+    @Query("SELECT * FROM pending_resident_movements ORDER BY recordedAtMillis DESC")
+    fun observeAllResidentMovements(): Flow<List<PendingResidentMovementEntity>>
+
+    @Query("SELECT * FROM pending_resident_movements ORDER BY recordedAtMillis ASC")
+    suspend fun getAllResidentMovementsOnce(): List<PendingResidentMovementEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertResidentMovementIfAbsent(entity: PendingResidentMovementEntity): Long
+
+    @Query("DELETE FROM pending_resident_movements WHERE requestId = :requestId")
+    suspend fun deleteResidentMovementByRequestId(requestId: String)
 }

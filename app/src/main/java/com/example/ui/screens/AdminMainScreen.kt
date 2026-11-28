@@ -16,9 +16,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.DropdownMenu
@@ -55,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,6 +74,7 @@ fun AdminMainScreen(
     ownerDisplayName: String,
     ownerEmail: String,
     onOpenKioskMode: () -> Unit,
+    onContinueAsVisitor: () -> Unit,
     onSignedOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -95,9 +99,10 @@ fun AdminMainScreen(
     val navItems = listOf(
         Triple("Dashboard", Icons.Rounded.Dashboard, Icons.Outlined.Dashboard),
         Triple("QR Code", Icons.Rounded.QrCode2, Icons.Outlined.QrCode2),
-        Triple("Settings", Icons.Rounded.Settings, Icons.Outlined.Settings)
+        Triple("Settings", Icons.Rounded.Settings, Icons.Outlined.Settings),
+        Triple("Visitor", Icons.Rounded.Person, Icons.Outlined.PersonOutline)
     )
-    val navTags = listOf("nav_dashboard", "nav_qr_code", "nav_settings")
+    val navTags = listOf("nav_dashboard", "nav_qr_code", "nav_settings", "nav_continue_as_visitor")
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val useNavRail = maxWidth >= 600.dp
@@ -160,6 +165,19 @@ fun AdminMainScreen(
                                         enabled = false
                                     )
                                     DropdownMenuItem(
+                                        text = { Text("Continue as Visitor") },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Outlined.PersonOutline,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        onClick = {
+                                            showAccountMenu = false
+                                            onContinueAsVisitor()
+                                        }
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text("Sign Out") },
                                         leadingIcon = {
                                             Icon(
@@ -198,14 +216,26 @@ fun AdminMainScreen(
                                 val selected = selectedTab == index
                                 NavigationBarItem(
                                     selected = selected,
-                                    onClick = { selectedTab = index },
+                                    onClick = {
+                                        if (index == 3) {
+                                            onContinueAsVisitor()
+                                        } else {
+                                            selectedTab = index
+                                        }
+                                    },
                                     icon = {
                                         Icon(
                                             imageVector = if (selected) selectedIcon else unselectedIcon,
                                             contentDescription = label
                                         )
                                     },
-                                    label = { Text(label) },
+                                    label = {
+                                        Text(
+                                            text = label,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
                                     modifier = Modifier.testTag(navTags[index])
                                 )
                             }
@@ -228,14 +258,26 @@ fun AdminMainScreen(
                             val selected = selectedTab == index
                             NavigationRailItem(
                                 selected = selected,
-                                onClick = { selectedTab = index },
+                                onClick = {
+                                    if (index == 3) {
+                                        onContinueAsVisitor()
+                                    } else {
+                                        selectedTab = index
+                                    }
+                                },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) selectedIcon else unselectedIcon,
                                         contentDescription = label
                                     )
                                 },
-                                label = { Text(label) },
+                                label = {
+                                    Text(
+                                        text = label,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 modifier = Modifier.testTag(navTags[index])
                             )
                         }
@@ -247,13 +289,15 @@ fun AdminMainScreen(
                     when (selectedTab) {
                         0 -> AdminDashboardTab(
                             viewModel = viewModel,
-                            onOpenKioskMode = onOpenKioskMode
+                            onOpenKioskMode = onOpenKioskMode,
+                            onContinueAsVisitor = onContinueAsVisitor
                         )
                         1 -> AdminQrCodeTab(
                             viewModel = viewModel,
                             onShowFeedback = { msg ->
                                 scope.launch { snackbarHostState.showSnackbar(msg) }
-                            }
+                            },
+                            onOpenKioskMode = onOpenKioskMode
                         )
                         2 -> AdminSettingsTab(viewModel = viewModel)
                     }

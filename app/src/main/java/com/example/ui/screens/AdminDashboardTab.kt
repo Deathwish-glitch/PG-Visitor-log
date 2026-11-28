@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.automirrored.outlined.Logout
@@ -66,11 +67,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import com.example.data.model.PgSettings
+import com.example.data.model.ResidentMovement
 import com.example.data.model.VisitorEntry
 import com.example.domain.IstTimeFormatter
 import com.example.domain.VisitPurpose
 import com.example.ui.components.PurposeBreakdownChart
+import com.example.ui.components.ResidentMovementRowCard
 import com.example.ui.components.StatMetricCard
 import com.example.ui.components.VisitorEntryRowCard
 import com.example.ui.theme.JetBrainsMonoFamily
@@ -89,10 +94,12 @@ import com.example.util.CsvExporter
 fun AdminDashboardTab(
     viewModel: AdminDashboardViewModel,
     onOpenKioskMode: () -> Unit,
+    onContinueAsVisitor: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val visitorsState by viewModel.visitorsState.collectAsStateWithLifecycle()
+    val residentMovementsState by viewModel.residentMovementsState.collectAsStateWithLifecycle()
     val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
     val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
     val pendingCount by viewModel.pendingCount.collectAsStateWithLifecycle()
@@ -103,6 +110,8 @@ fun AdminDashboardTab(
 
     var showAllEntriesSheet by remember { mutableStateOf(false) }
     var selectedEntry by remember { mutableStateOf<VisitorEntry?>(null) }
+    var selectedMovement by remember { mutableStateOf<ResidentMovement?>(null) }
+    var showResidentLogs by remember { mutableStateOf(false) }
 
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
@@ -119,31 +128,90 @@ fun AdminDashboardTab(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Dashboard",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = "Daily check-in & check-out activity for ${settings.pgName}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    OutlinedButton(
-                        onClick = onOpenKioskMode,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.testTag("kiosk_mode_button")
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Visitor Mode", style = MaterialTheme.typography.labelMedium)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Dashboard",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Text(
+                                text = "Daily check-in & check-out activity for ${settings.pgName}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        OutlinedButton(
+                            onClick = onOpenKioskMode,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.testTag("kiosk_mode_button")
+                        ) {
+                            Text("Visitor Mode", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                        }
+                    }
+
+                    // Front-page Portal Tabs on Admin Panel (Admin Panel | Continue as Visitor)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                shadowElevation = 1.dp,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("admin_front_tab_panel")
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                                    Text(
+                                        text = "Admin Panel",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(onClick = onContinueAsVisitor)
+                                    .testTag("admin_front_tab_visitor")
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                                    Text(
+                                        text = "Continue as Visitor",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -391,6 +459,91 @@ fun AdminDashboardTab(
                         }
                     }
 
+                    // Resident / Student Out-In Today Strip
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("resident_out_in_summary_strip")
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Resident Out / In Today",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(
+                                        onClick = { showResidentLogs = true },
+                                        modifier = Modifier.testTag("switch_to_resident_logs_button")
+                                    ) {
+                                        Text("View Residents", maxLines = 1, softWrap = false)
+                                    }
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                BoxWithConstraints(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp)
+                                ) {
+                                    val stackVertically = maxWidth < 310.dp
+                                    if (stackVertically) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            DailyStatusTile(
+                                                count = metrics.todayResidentsOutCount,
+                                                title = "Residents Out",
+                                                subtitle = "Awaiting return",
+                                                isCheckIn = false,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                            DailyStatusTile(
+                                                count = metrics.todayResidentsReturnedCount,
+                                                title = "Returned Today",
+                                                subtitle = "Logged back in",
+                                                isCheckIn = true,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                    } else {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            DailyStatusTile(
+                                                count = metrics.todayResidentsOutCount,
+                                                title = "Residents Out",
+                                                subtitle = "Awaiting return",
+                                                isCheckIn = false,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            DailyStatusTile(
+                                                count = metrics.todayResidentsReturnedCount,
+                                                title = "Returned Today",
+                                                subtitle = "Logged back in",
+                                                isCheckIn = true,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     item {
                         Card(
                             shape = RoundedCornerShape(18.dp),
@@ -413,99 +566,195 @@ fun AdminDashboardTab(
                     }
 
                     item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Recent Check-Ins & Outs",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (vis.data.isNotEmpty()) {
-                                    IconButton(
-                                        onClick = {
-                                            CsvExporter.exportVisitorsCsv(
-                                                context = context,
-                                                pgName = settings.pgName,
-                                                entries = vis.data,
-                                                timeZone = tzId
-                                            ).onSuccess { uri ->
-                                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                                    type = "text/csv"
-                                                    putExtra(Intent.EXTRA_STREAM, uri)
-                                                    putExtra(Intent.EXTRA_SUBJECT, "${settings.pgName} Visitor Log")
-                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (showResidentLogs) "Recent Resident Out / In" else "Recent Check-Ins & Outs",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    val movementsList = (residentMovementsState as? UiState.Success)?.data.orEmpty()
+                                    if (!showResidentLogs && vis.data.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = {
+                                                CsvExporter.exportVisitorsCsv(
+                                                    context = context,
+                                                    pgName = settings.pgName,
+                                                    entries = vis.data,
+                                                    timeZone = tzId
+                                                ).onSuccess { uri ->
+                                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                        type = "text/csv"
+                                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                                        putExtra(Intent.EXTRA_SUBJECT, "${settings.pgName} Visitor Log")
+                                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                    }
+                                                    context.startActivity(
+                                                        Intent.createChooser(shareIntent, "Export Visitor Log CSV")
+                                                    )
                                                 }
-                                                context.startActivity(
-                                                    Intent.createChooser(shareIntent, "Export Visitor Log CSV")
-                                                )
                                             }
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.FileDownload,
+                                                contentDescription = "Export visitor log as CSV"
+                                            )
                                         }
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.FileDownload,
-                                            contentDescription = "Export visitor log as CSV"
-                                        )
+                                    } else if (showResidentLogs && movementsList.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = {
+                                                CsvExporter.exportResidentMovementsCsv(
+                                                    context = context,
+                                                    movements = movementsList,
+                                                    timeZone = tzId
+                                                ).onSuccess { uri ->
+                                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                        type = "text/csv"
+                                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                                        putExtra(Intent.EXTRA_SUBJECT, "${settings.pgName} Resident Out-In Log")
+                                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                    }
+                                                    context.startActivity(
+                                                        Intent.createChooser(shareIntent, "Export Resident Log CSV")
+                                                    )
+                                                }
+                                            }
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.FileDownload,
+                                                contentDescription = "Export resident log as CSV"
+                                            )
+                                        }
+                                    }
+                                    if (!showResidentLogs) {
+                                        TextButton(
+                                            onClick = { showAllEntriesSheet = true },
+                                            modifier = Modifier.testTag("view_all_entries_button")
+                                        ) {
+                                            Text("View All")
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
                                 }
-                                TextButton(
-                                    onClick = { showAllEntriesSheet = true },
-                                    modifier = Modifier.testTag("view_all_entries_button")
-                                ) {
-                                    Text("View All")
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilterChip(
+                                    selected = !showResidentLogs,
+                                    onClick = { showResidentLogs = false },
+                                    label = { Text("Visitor Entries (${vis.data.size})", maxLines = 1, softWrap = false) },
+                                    modifier = Modifier.testTag("dashboard_log_tab_visitors")
+                                )
+                                val residentCount = (residentMovementsState as? UiState.Success)?.data?.size ?: 0
+                                FilterChip(
+                                    selected = showResidentLogs,
+                                    onClick = { showResidentLogs = true },
+                                    label = { Text("Resident Out / In ($residentCount)", maxLines = 1, softWrap = false) },
+                                    modifier = Modifier.testTag("dashboard_log_tab_residents")
+                                )
                             }
                         }
                     }
 
-                    if (metrics.recentEntries.isEmpty()) {
-                        item {
-                            Card(
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(24.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
+                    if (!showResidentLogs) {
+                        if (metrics.recentEntries.isEmpty()) {
+                            item {
+                                Card(
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(
-                                        text = "No visitor entries yet",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = "Tap Visitor Mode above or display your PG QR code at the entrance to start recording visits.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = "No visitor entries yet",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = "Tap Visitor Mode above or display your PG QR code at the entrance to start recording visits.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
+                            }
+                        } else {
+                            items(metrics.recentEntries, key = { it.id.ifEmpty { it.requestId } }) { entry ->
+                                VisitorEntryRowCard(
+                                    entry = entry,
+                                    timeZone = tzId,
+                                    onClick = { selectedEntry = entry },
+                                    onCheckOut = if (entry.id.isNotBlank()) {
+                                        { viewModel.checkOutVisitor(entry.id) }
+                                    } else null
+                                )
                             }
                         }
                     } else {
-                        items(metrics.recentEntries, key = { it.id.ifEmpty { it.requestId } }) { entry ->
-                            VisitorEntryRowCard(
-                                entry = entry,
-                                timeZone = tzId,
-                                onClick = { selectedEntry = entry },
-                                onCheckOut = if (entry.id.isNotBlank()) {
-                                    { viewModel.checkOutVisitor(entry.id) }
-                                } else null
-                            )
+                        val allMovements = (residentMovementsState as? UiState.Success)?.data.orEmpty()
+                        if (allMovements.isEmpty()) {
+                            item {
+                                Card(
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = "No resident out/in entries yet",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = "Residents scanning the entrance QR can log their out-in details immediately.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            items(allMovements.take(25), key = { it.id.ifEmpty { it.requestId } }) { movement ->
+                                ResidentMovementRowCard(
+                                    movement = movement,
+                                    timeZone = tzId,
+                                    onClick = { selectedMovement = movement },
+                                    onMarkReturned = if (movement.id.isNotBlank()) {
+                                        { viewModel.markResidentReturned(movement.id) }
+                                    } else null
+                                )
+                            }
                         }
                     }
                 }
@@ -541,6 +790,26 @@ fun AdminDashboardTab(
                 selectedEntry = null
             },
             onDismiss = { selectedEntry = null }
+        )
+    }
+
+    selectedMovement?.let { movement ->
+        ResidentMovementDetailDialog(
+            movement = movement,
+            timeZone = tzId,
+            onMarkReturned = {
+                if (movement.id.isNotBlank()) {
+                    viewModel.markResidentReturned(movement.id)
+                }
+                selectedMovement = null
+            },
+            onDelete = {
+                if (movement.id.isNotBlank()) {
+                    viewModel.deleteResidentMovement(movement.id)
+                }
+                selectedMovement = null
+            },
+            onDismiss = { selectedMovement = null }
         )
     }
 }
@@ -703,7 +972,10 @@ private fun VisitorEntryDetailDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 DetailRow("Status", if (isCheckedOut) "Checked Out" else "Checked In")
                 DetailRow("Checked In (IST)", IstTimeFormatter.formatFullIst(entry.submittedAt, timeZone))
                 if (isCheckedOut && entry.checkedOutAt != null) {
@@ -738,6 +1010,85 @@ private fun VisitorEntryDetailDialog(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Check Out")
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Close")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDelete) {
+                Icon(
+                    imageVector = Icons.Outlined.DeleteOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Remove", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    )
+}
+
+@Composable
+private fun ResidentMovementDetailDialog(
+    movement: ResidentMovement,
+    timeZone: String,
+    onMarkReturned: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val isReturned = movement.movementStatus == ResidentMovement.STATUS_RETURNED
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
+            Column {
+                Text(movement.studentName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    text = movement.entryId,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFamily),
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DetailRow("Status", if (isReturned) "Returned" else "Out of PG")
+                DetailRow("Room Number", movement.roomNumber)
+                DetailRow("Student / PG ID", movement.residentId)
+                DetailRow("Mobile Number", movement.mobileNumber)
+                DetailRow("Purpose for Leaving", movement.purpose)
+                DetailRow("Time Out (Scan IST)", movement.timeOutIst)
+                DetailRow("Time In (Scan IST)", movement.timeInIst)
+                DetailRow("Expected Return", movement.expectedReturnTime)
+                DetailRow("Recorded (Server IST)", IstTimeFormatter.formatFullIst(movement.submittedAt, timeZone))
+                if (isReturned && movement.returnedAt != null) {
+                    DetailRow("Returned (IST)", IstTimeFormatter.formatFullIst(movement.returnedAt, timeZone))
+                }
+                DetailRow("Channel", movement.submissionChannel)
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!isReturned && movement.id.isNotBlank()) {
+                    Button(
+                        onClick = onMarkReturned,
+                        modifier = Modifier.testTag("dialog_mark_returned_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CheckCircleOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Mark Returned")
                     }
                 }
                 TextButton(onClick = onDismiss) {

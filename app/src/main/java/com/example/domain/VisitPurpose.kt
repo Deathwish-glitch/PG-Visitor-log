@@ -17,3 +17,21 @@ enum class VisitPurpose(val label: String) {
             entries.firstOrNull { it.label.equals(raw.trim(), ignoreCase = true) }
     }
 }
+
+enum class ResidentLeavePurpose(val label: String) {
+    COLLEGE_CLASS("College / Class"),
+    OFFICE_WORK("Office / Work"),
+    LIBRARY_STUDY("Library / Study"),
+    MARKET_ERRANDS("Market / Errands"),
+    HOSPITAL_MEDICAL("Hospital / Medical"),
+    HOME_WEEKEND("Home / Weekend Visit"),
+    COACHING_TUITION("Coaching / Tuition"),
+    OTHER("Other");
+
+    companion object {
+        val allLabels: List<String> = entries.map { it.label }
+
+        fun fromLabel(raw: String): ResidentLeavePurpose? =
+            entries.firstOrNull { it.label.equals(raw.trim(), ignoreCase = true) }
+    }
+}

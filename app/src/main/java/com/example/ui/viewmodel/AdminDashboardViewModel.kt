@@ -7,7 +7,9 @@ import com.example.data.local.AppPreferences
 import com.example.data.model.DashboardMetrics
 import com.example.data.model.PgSettings
 import com.example.data.model.PurposeStat
+import com.example.data.model.ResidentMovement
 import com.example.data.model.VisitorEntry
+import com.example.data.remote.QrServerHealthResult
 import com.example.data.repository.PgRepository
 import com.example.domain.DailyReportFormatter
 import com.example.domain.DailySummaryReport
@@ -43,6 +45,11 @@ enum class StatusFilter(val label: String) {
     CHECKED_OUT("Checked Out")
 }
 
+sealed interface QrServerCheckUi {
+    data object Checking : QrServerCheckUi
+    data class Complete(val result: QrServerHealthResult) : QrServerCheckUi
+}
+
 class AdminDashboardViewModel(
     private val repository: PgRepository,
     private val preferences: AppPreferences,
@@ -75,6 +82,9 @@ class AdminDashboardViewModel(
 
     private val _isSyncingPending = MutableStateFlow(false)
     val isSyncingPending: StateFlow<Boolean> = _isSyncingPending.asStateFlow()
+
+    private val _qrServerHealth = MutableStateFlow<QrServerCheckUi>(QrServerCheckUi.Checking)
+    val qrServerHealth: StateFlow<QrServerCheckUi> = _qrServerHealth.asStateFlow()
 
     val settingsState: StateFlow<UiState<PgSettings>> = repository.observeSettings(currentUserId)
         .map<PgSettings?, UiState<PgSettings>> { loaded ->
@@ -125,19 +135,44 @@ class AdminDashboardViewModel(
             initialValue = UiState.Loading
         )
 
-    val pendingCount: StateFlow<Int> = repository.observePendingVisitors()
-        .map { it.size }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = 0
-        )
+    val residentMovementsState: StateFlow<UiState<List<ResidentMovement>>> =
+        repository.observeResidentMovements(currentUserId)
+            .map<List<ResidentMovement>, UiState<List<ResidentMovement>>> { entries ->
+                UiState.Success(entries)
+            }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val rootError = firestoreError ?: error
+                Log.w(TAG, "Error observing resident movements", rootError)
+                emit(UiState.Error(rootError.localizedMessage ?: "Failed to load resident movements"))
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = UiState.Loading
+            )
+
+    val pendingCount: StateFlow<Int> = combine(
+        repository.observePendingVisitors(),
+        repository.observePendingResidentMovements()
+    ) { pendingVisitors, pendingMovements ->
+        pendingVisitors.size + pendingMovements.size
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = 0
+    )
 
     val dashboardMetrics: StateFlow<DashboardMetrics> = combine(
         visitorsState,
+        residentMovementsState,
         settingsState
-    ) { visState, setState ->
+    ) { visState, resState, setState ->
         val entries = (visState as? UiState.Success)?.data ?: emptyList()
+        val movements = (resState as? UiState.Success)?.data ?: emptyList()
         val tzId = (setState as? UiState.Success)?.data?.timeZone?.ifBlank {
             IstTimeFormatter.DEFAULT_TIMEZONE_ID
         } ?: IstTimeFormatter.DEFAULT_TIMEZONE_ID
@@ -147,6 +182,10 @@ class AdminDashboardViewModel(
 
         val todayCheckedIn = todayList.count { it.visitStatus != VisitorEntry.STATUS_CHECKED_OUT }
         val todayCheckedOut = todayList.count { it.visitStatus == VisitorEntry.STATUS_CHECKED_OUT }
+
+        val todayMovements = movements.filter { IstTimeFormatter.isTodayIst(it.submittedAt, tzId) }
+        val todayResidentsOut = todayMovements.count { it.movementStatus != ResidentMovement.STATUS_RETURNED }
+        val todayResidentsReturned = todayMovements.count { it.movementStatus == ResidentMovement.STATUS_RETURNED }
 
         val totalEntries = entries.size.coerceAtLeast(1)
         val grouped = entries.groupBy { it.purpose }
@@ -167,8 +206,11 @@ class AdminDashboardViewModel(
             monthVisitors = monthList.sumOf { it.visitorCount.toInt() },
             todayCheckedInCount = todayCheckedIn,
             todayCheckedOutCount = todayCheckedOut,
+            todayResidentsOutCount = todayResidentsOut,
+            todayResidentsReturnedCount = todayResidentsReturned,
             purposeBreakdown = grouped,
-            recentEntries = entries.take(10)
+            recentEntries = entries.take(10),
+            recentResidentMovements = movements.take(10)
         )
     }.stateIn(
         scope = viewModelScope,
@@ -267,7 +309,7 @@ class AdminDashboardViewModel(
             val res = repository.syncPendingEntries(currentUserId)
             res.onSuccess { count ->
                 if (count > 0) {
-                    _statusMessage.value = "Synced $count offline kiosk ${if (count == 1) "entry" else "entries"} to cloud."
+                    _statusMessage.value = "Synced $count offline ${if (count == 1) "entry" else "entries"} to cloud."
                 }
             }.onFailure { err ->
                 _statusMessage.value = "Pending sync paused: ${err.localizedMessage ?: "Check connection"}"
@@ -316,6 +358,27 @@ class AdminDashboardViewModel(
             repository.checkOutVisitor(currentUserId, docId).fold(
                 onSuccess = { _statusMessage.value = "Visitor checked out." },
                 onFailure = { err -> _statusMessage.value = err.localizedMessage ?: "Unable to check out visitor." }
+            )
+        }
+    }
+
+    fun markResidentReturned(docId: String) {
+        val tzId = (settingsState.value as? UiState.Success)?.data?.timeZone
+            ?: IstTimeFormatter.DEFAULT_TIMEZONE_ID
+        val returnIst = IstTimeFormatter.formatInputDateTimeIst(tzId = tzId)
+        viewModelScope.launch {
+            repository.markResidentReturned(currentUserId, docId, returnIst).fold(
+                onSuccess = { _statusMessage.value = "Resident marked returned ($returnIst)." },
+                onFailure = { err -> _statusMessage.value = err.localizedMessage ?: "Unable to update resident return." }
+            )
+        }
+    }
+
+    fun deleteResidentMovement(docId: String) {
+        viewModelScope.launch {
+            repository.deleteResidentMovement(currentUserId, docId).fold(
+                onSuccess = { _statusMessage.value = "Resident log removed." },
+                onFailure = { err -> _statusMessage.value = err.localizedMessage ?: "Unable to delete resident log." }
             )
         }
     }
@@ -370,5 +433,13 @@ class AdminDashboardViewModel(
     fun resolveQrTargetUrl(): String {
         val settings = (settingsState.value as? UiState.Success)?.data
         return PgQrConfig.resolveCanonicalQrUrl(settings?.webAppUrl)
+    }
+
+    fun verifyQrServerHealth(url: String = resolveQrTargetUrl()) {
+        viewModelScope.launch {
+            _qrServerHealth.value = QrServerCheckUi.Checking
+            val result = repository.checkQrServerHealth(url)
+            _qrServerHealth.value = QrServerCheckUi.Complete(result)
+        }
     }
 }

@@ -26,6 +26,15 @@ object IstTimeFormatter {
         return sdf.format(Date(epochMillis))
     }
 
+    fun formatInputDateTimeIst(
+        epochMillis: Long = System.currentTimeMillis(),
+        tzId: String = DEFAULT_TIMEZONE_ID
+    ): String {
+        val sdf = SimpleDateFormat("dd-MMM-yyyy, hh:mm a", Locale.ENGLISH)
+        sdf.timeZone = timeZone(tzId)
+        return sdf.format(Date(epochMillis))
+    }
+
     fun formatTimeOnlyIst(timestamp: Timestamp?, tzId: String = DEFAULT_TIMEZONE_ID): String {
         val date = timestamp?.toDate() ?: return "Just now"
         val sdf = SimpleDateFormat("hh:mm a", Locale.ENGLISH)

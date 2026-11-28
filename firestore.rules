@@ -193,5 +193,111 @@ service cloud.firestore {
 
       allow delete: if isOwner(userId) && isValidId(entryDocId);
     }
+
+    function isValidResidentPurpose(purpose) {
+      return purpose in [
+        'College / Class',
+        'Office / Work',
+        'Library / Study',
+        'Market / Errands',
+        'Hospital / Medical',
+        'Home / Weekend Visit',
+        'Coaching / Tuition',
+        'Other'
+      ];
+    }
+
+    function isValidMovementStatus(status) {
+      return status in ['OUT', 'RETURNED'];
+    }
+
+    function isValidResidentMovement(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.entryId is string &&
+             data.entryId.size() >= 4 &&
+             data.entryId.size() <= 64 &&
+             data.studentName is string &&
+             data.studentName.size() >= 2 &&
+             data.studentName.size() <= 80 &&
+             data.roomNumber is string &&
+             data.roomNumber.size() >= 1 &&
+             data.roomNumber.size() <= 30 &&
+             data.mobileNumber is string &&
+             data.mobileNumber.size() >= 10 &&
+             data.mobileNumber.size() <= 15 &&
+             data.mobileNumber.matches('^(\\+91)?[6-9][0-9]{9}$') &&
+             data.residentId is string &&
+             data.residentId.size() >= 2 &&
+             data.residentId.size() <= 40 &&
+             data.purpose is string &&
+             isValidResidentPurpose(data.purpose) &&
+             data.timeOutIst is string &&
+             data.timeOutIst.size() >= 5 &&
+             data.timeOutIst.size() <= 40 &&
+             data.timeInIst is string &&
+             data.timeInIst.size() >= 5 &&
+             data.timeInIst.size() <= 40 &&
+             data.expectedReturnTime is string &&
+             data.expectedReturnTime.size() >= 2 &&
+             data.expectedReturnTime.size() <= 60 &&
+             data.submissionChannel is string &&
+             isValidChannel(data.submissionChannel) &&
+             data.privacyAcknowledged is bool &&
+             data.privacyAcknowledged == true &&
+             data.movementStatus is string &&
+             isValidMovementStatus(data.movementStatus) &&
+             (!('returnedAt' in data) || (
+               data.returnedAt is timestamp &&
+               data.returnedAt <= request.time
+             )) &&
+             data.requestId is string &&
+             data.requestId.size() >= 8 &&
+             data.requestId.size() <= 64 &&
+             data.requestId.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    match /users/{userId}/resident_movements/{movementDocId} {
+      allow get: if isOwner(userId) && isValidId(movementDocId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(movementDocId) &&
+                       incoming().requestId == movementDocId &&
+                       incoming().movementStatus == 'OUT' &&
+                       !('returnedAt' in incoming()) &&
+                       incoming().keys().hasAll([
+                         'userId', 'entryId', 'studentName', 'roomNumber',
+                         'mobileNumber', 'residentId', 'purpose',
+                         'timeOutIst', 'timeInIst', 'expectedReturnTime',
+                         'submissionChannel', 'privacyAcknowledged',
+                         'movementStatus', 'requestId', 'submittedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'entryId', 'studentName', 'roomNumber',
+                         'mobileNumber', 'residentId', 'purpose',
+                         'timeOutIst', 'timeInIst', 'expectedReturnTime',
+                         'submissionChannel', 'privacyAcknowledged',
+                         'movementStatus', 'requestId', 'submittedAt'
+                       ]) &&
+                       incoming().submittedAt is timestamp &&
+                       incoming().submittedAt <= request.time &&
+                       isValidResidentMovement(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(movementDocId) &&
+                       isValidResidentMovement(incoming()) &&
+                       existing().movementStatus == 'OUT' &&
+                       incoming().movementStatus == 'RETURNED' &&
+                       incoming().returnedAt is timestamp &&
+                       incoming().returnedAt <= request.time &&
+                       incoming().userId == existing().userId &&
+                       incoming().entryId == existing().entryId &&
+                       incoming().requestId == existing().requestId &&
+                       incoming().submittedAt == existing().submittedAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['movementStatus', 'timeInIst', 'returnedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(movementDocId);
+    }
   }
 }

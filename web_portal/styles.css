@@ -197,6 +197,8 @@ body {
 }
 
 input[type="text"],
+input[type="email"],
+input[type="url"],
 input[type="tel"],
 input[type="date"],
 input[type="password"],
@@ -700,3 +702,222 @@ textarea:focus {
   font-size: 0.78rem;
   color: var(--ink-muted);
 }
+
+.front-page-tabs {
+  display: flex;
+  width: 100%;
+  margin-bottom: 16px;
+}
+
+.front-page-tabs .view-tab {
+  flex: 1;
+  min-height: 48px;
+  text-align: center;
+}
+
+.mode-switcher {
+  display: flex;
+  width: 100%;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  border-radius: 14px;
+  padding: 4px;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+
+.mode-tab {
+  flex: 1;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mode-tab.is-active {
+  background-color: var(--bg-card);
+  color: var(--accent-forest);
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(17, 24, 39, 0.08);
+}
+
+.scan-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background-color: var(--badge-success-bg);
+  border: 1px solid #d1fae5;
+}
+
+.scan-banner-label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--badge-success-ink);
+}
+
+.scan-banner-time {
+  display: block;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.btn-chip-refresh {
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid #a7f3d0;
+  background-color: #ffffff;
+  color: var(--badge-success-ink);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.two-col-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 520px) {
+  .two-col-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.preset-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.time-chip-btn {
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-card);
+  color: var(--ink-muted);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.time-chip-btn.is-active {
+  background-color: var(--accent-tint);
+  border-color: var(--accent-forest);
+  color: var(--accent-forest);
+}
+
+.status-pill,
+.btn-checkout,
+.badge-no-login,
+.badge-admin,
+.view-tab,
+.mode-tab,
+.time-chip-btn,
+.btn-chip-refresh,
+.preset-btn,
+.logs-count-pill {
+  white-space: nowrap;
+}
+
+.table-header-row {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 560px) {
+  .header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .header-actions .view-switcher {
+    width: 100%;
+  }
+
+  .header-actions .view-switcher .view-tab {
+    flex: 1;
+    padding: 6px 10px;
+  }
+}
+
+@media (max-width: 440px) {
+  .scan-banner {
+    flex-wrap: wrap;
+  }
+
+  .front-page-tabs .view-tab,
+  .mode-tab {
+    font-size: 0.8rem;
+    padding: 6px 8px;
+  }
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+  margin: 2px 0;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background-color: var(--border-hairline);
+}
+
+.btn-oauth {
+  width: 100%;
+  min-height: 48px;
+}
+
+.supabase-config-box {
+  margin-top: 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 14px;
+  background-color: var(--bg-subtle);
+}
+
+.supabase-config-box summary {
+  cursor: pointer;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.config-hint {
+  margin: 10px 0 12px;
+  font-size: 0.8rem;
+}
+
+.admin-email-meta {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent-forest);
+}
+
+
+

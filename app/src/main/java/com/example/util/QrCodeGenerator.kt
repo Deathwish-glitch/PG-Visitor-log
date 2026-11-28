@@ -151,10 +151,34 @@ object QrCodeGenerator {
         return bitmap
     }
 
+    fun savePureQrToGallery(context: Context, qrUrl: String, pgName: String): Result<String> {
+        val pureBitmap = generateQrBitmap(qrUrl, 800)
+        return saveBitmapToGallery(
+            context = context,
+            bitmap = pureBitmap,
+            filePrefix = "${pgName}_qr_code"
+        )
+    }
+
     fun savePosterToGallery(context: Context, bitmap: Bitmap, pgName: String): Result<String> {
+        return saveBitmapToGallery(
+            context = context,
+            bitmap = bitmap,
+            filePrefix = "${pgName}_entrance_qr_poster"
+        )
+    }
+
+    private fun saveBitmapToGallery(
+        context: Context,
+        bitmap: Bitmap,
+        filePrefix: String
+    ): Result<String> {
         return try {
-            val safeName = pgName.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').ifEmpty { "pg" }
-            val filename = "${safeName}_entrance_qr_${System.currentTimeMillis()}.png"
+            val safePrefix = filePrefix.lowercase()
+                .replace(Regex("[^a-z0-9]+"), "_")
+                .trim('_')
+                .ifEmpty { "pg_qr" }
+            val filename = "${safePrefix}_${System.currentTimeMillis()}.png"
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
